@@ -238,3 +238,19 @@ body.landing .installbar { bottom: calc(76px + env(safe-area-inset-bottom)); }
 .ib-ic { font-size: 24px; }
 .ib-x { border: 0; background: none; color: var(--muted); padding: 6px; }
 .share-ic { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* Installation : la fenêtre reste en haut pour laisser voir la barre du navigateur */
+.sheet { position: fixed; inset: 0; z-index: 41; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 16px 90px; }
+.sheet .box { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; width: 100%; max-width: 380px; }
+.sheet h2 { padding-right: 32px; font-size: 20px; }
+.sheet .ib-x { position: absolute; top: 8px; right: 8px; min-width: 44px; min-height: 44px; }
+.taps { list-style: none; counter-reset: t; margin: 14px 0; padding: 0; }
+.taps li { counter-increment: t; position: relative; padding: 9px 0 9px 42px; font-size: 16px; line-height: 2; }
+.taps li::before { content: counter(t); position: absolute; left: 0; top: 11px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; line-height: 28px; text-align: center; }
+.key { display: inline-flex; align-items: center; gap: 6px; background: #2c2c2a; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font-weight: 600; line-height: 32px; white-space: nowrap; }
+.ico { width: 18px; height: 18px; }
+.arrow { position: absolute; bottom: 14px; font-size: 44px; line-height: 1; color: var(--accent); animation: nudge 1s ease-in-out infinite alternate; }
+.arrow.right { right: 26px; } .arrow.center { left: 50%; margin-left: -14px; }
+@keyframes nudge { to { transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
+#watchHelp .btn { box-sizing: border-box; justify-content: center; }

@@ -25,4 +25,8 @@ assert.equal((await call("pote", "/signup", "POST", { invite: "faux" })).status,
 assert.equal((await call("pote", "/signup", "POST", { invite: "FINISHER2027" })).status, 200);
 assert.equal((await call("pote", "/admin", "POST", { invite: "" })).status, 403);
 assert.equal((await call("pote", "/admin")).j.stravaId, null, "le Client ID ne doit pas fuiter");
+// Lien iCloud du raccourci : seul un vrai lien Raccourcis est accepté
+assert.equal((await call("jeremy", "/admin", "POST", { shortcut: "https://pirate.example/x" })).status, 400);
+assert.equal((await call("jeremy", "/admin", "POST", { shortcut: "https://www.icloud.com/shortcuts/abc123" })).j.shortcut, "https://www.icloud.com/shortcuts/abc123");
+assert.equal((await call("pote", "/phone")).j.shortcut, "https://www.icloud.com/shortcuts/abc123");
 console.log("OK administration dans l'appli");

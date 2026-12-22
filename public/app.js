@@ -37,21 +37,34 @@ async function api(path, opts = {}) {
 }
 
 // ---------- Démarrage ----------
+// Code reçu par un lien d'invitation (/?i=CODE), gardé le temps de l'inscription.
+let invite = "";
+let inviteBad = false;
 async function boot() {
   const params = new URLSearchParams(location.search);
+  try { if (params.get("i")) localStorage.setItem("invite", params.get("i")); invite = localStorage.getItem("invite") || ""; } catch { invite = params.get("i") || invite; }
+  if (params.get("erreur") === "invitation") inviteBad = true;
+  const claim = isStandalone() && params.get("k");
   if (params.get("connecte")) toast(params.get("connecte") === "strava" ? "Strava connecté" : "COROS connecté");
   if (params.get("erreur")) toast({ strava: "Connexion Strava annulée", coros: "Connexion COROS annulée", "strava-scope": "Il faut autoriser l'accès aux activités Strava", "strava-config": "Strava n'est pas encore configuré sur ce site", session: "Session expirée, reconnecte-toi", invitation: "Code d'invitation manquant ou incorrect pour créer ton espace", "coros-login": "COROS n'a pas donné d'identifiant de compte : crée ton espace sans compte puis connecte COROS dans les réglages" }[params.get("erreur")] || "Erreur de connexion");
   if (params.toString()) history.replaceState(null, "", "/");
   try {
-    me = await api("/me");
+    // Première ouverture depuis l'icône iPhone : on récupère l'espace créé dans Safari.
+    me = await api("/me").catch(async (e) => {
+      if (e.status !== 401 || !claim) throw e;
+      try { await api("/install-claim", { method: "POST", body: { k: claim } }); } catch { throw e; }
+      return api("/me");
+    });
   } catch (e) {
     if (e.status === 401) return renderAuth(e.data?.inviteRequired, e.data?.stravaAvailable);
     app.innerHTML = `<p class="card">Impossible de joindre le serveur : ${esc(e.message)}</p>`;
     return;
   }
   if (!me.onboarded) return renderProfile(true);
+  document.body.classList.remove("landing");
   showTabs();
   go(view);
+  if (params.get("connecte")) offerInstall();
 }
 
 function showTabs() {
@@ -82,14 +95,32 @@ let demo = null;
 function renderAuth(inviteRequired, stravaAvailable) {
   $("#tabs").hidden = true; $("#refresh").hidden = true;
   document.body.classList.add("landing");
-  app.innerHTML = `
+  const field = inviteRequired && (!invite || inviteBad);
+  const installed = isStandalone();
+  const join = `
+  <section class="card" id="join">
+    <h2>${installed ? "Ouvre ton espace" : invite ? "Ton pote t'a ouvert la porte" : "Rejoindre l'équipe"}</h2>
+    <p class="sub">${field ? "Il te faut le code de ton pote." : "Deux questions et c'est parti. Pas de mot de passe, pas d'e-mail."}</p>
+    <div ${field ? "" : "hidden"} id="inviteBox"><label for="invite">Code d'invitation</label><input id="invite" autocomplete="off" autocapitalize="characters" value="${esc(invite)}" placeholder="Celui que ton pote t'a envoyé"></div>
+    <p><button class="primary big" id="signup" style="width:100%">Créer mon espace</button></p>
+    <div class="or"><span>ou avec ton compte</span></div>
+    <div class="oauth">
+      <button class="btn big conn-big" id="withCoros"><span>⌚</span><div><b>Continuer avec COROS</b><small>Ta montre est branchée du même coup</small></div></button>
+      ${stravaAvailable ? `<button class="btn big conn-big strava" id="withStrava"><span>🟧</span><div><b>Continuer avec Strava</b><small>Tes séances sont branchées du même coup</small></div></button>` : ""}
+    </div>
+    <details ${installed ? "open" : ""}><summary class="muted">J'ai déjà un espace</summary>
+      <p class="muted small">Inscrit avec COROS${stravaAvailable ? " ou Strava" : ""} ? Touche le même bouton au-dessus. Sinon, entre ton code de secours (Réglages, sur l'appareil où tu es connecté).</p>
+      <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off"><p><button id="login">Me reconnecter</button></p></details>
+  </section>`;
+  app.innerHTML = installed ? join : `
   <section class="hero2">
     <span class="eyebrow">Triathlon · course · vélo · Hyrox</span>
     <h1>Chaque matin,<br><span class="grad">ton feu vert.</span></h1>
     <p class="lead">Le Finisher lit ta montre COROS et ton Strava, te dit comment tu es ce matin et te donne la séance qui va avec. Et pour ne rien lâcher, des défis entre potes.</p>
-    <div class="cta-row"><button class="primary big" id="tryDemo">Essayer la démo</button><a class="btn big" href="#join">Créer mon espace</a></div>
-    <p class="muted small">Sans inscription, avec des données fictives.</p>
+    ${invite ? "" : `<div class="cta-row"><button class="primary big" id="tryDemo">Essayer la démo</button><a class="btn big" href="#join">Créer mon espace</a></div>
+    <p class="muted small">Sans inscription, avec des données fictives.</p>`}
   </section>
+  ${invite ? `${join}<div class="cta-row"><button class="big" id="tryDemo">Voir la démo d'abord</button></div>` : ""}
   <section class="phone" aria-hidden="true">
     <div class="screen">
       <div class="m-lvl"><span class="num">6</span><div><b>Finisher</b><div class="xpbar"><i style="width:42%"></i></div></div><span class="m-fire">🔥 12</span></div>
@@ -120,19 +151,7 @@ function renderAuth(inviteRequired, stravaAvailable) {
     <ul><li>Chacun ne voit que ses propres séances.</li><li>Rien n'est revendu, rien ne sert à entraîner une IA.</li><li>Tu exportes ou supprimes tout en un clic.</li></ul>
     <div class="chips"><span class="chip">COROS</span><span class="chip">Strava</span><span class="chip">Saisie manuelle</span><span class="chip">Installable sur téléphone</span></div>
   </section>
-  <section class="card" id="join">
-    <h2>Rejoindre l'équipe</h2>
-    ${inviteRequired ? `<label for="invite">Code d'invitation</label><input id="invite" autocomplete="off" placeholder="Celui que ton pote t'a envoyé">` : `<p class="sub">Ça prend deux minutes.</p>`}
-    <div class="oauth">
-      ${stravaAvailable ? `<button class="btn big conn-big strava" id="withStrava"><span>🟧</span><div><b>Continuer avec Strava</b><small>Ton compte Strava devient ta clé d'accès</small></div></button>` : ""}
-      <button class="btn big conn-big" id="withCoros"><span>⌚</span><div><b>Continuer avec COROS</b><small>Ton compte COROS devient ta clé d'accès</small></div></button>
-    </div>
-    <div class="or"><span>ou</span></div>
-    <p><button class="primary big" id="signup" style="width:100%">Créer mon espace sans compte</button></p>
-    <p class="muted small">Déjà inscrit avec Strava ou COROS ? Clique sur le même bouton, tu retrouves ton espace (pas besoin du code d'invitation).</p>
-    <details><summary class="muted">J'ai déjà un espace sur un autre appareil</summary>
-      <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" style="margin-top:8px"><p><button id="login">Me reconnecter</button></p></details>
-  </section>
+  ${invite ? "" : join}
   <div class="sticky-cta"><button class="primary" id="tryDemo2">Essayer la démo</button><a class="btn" href="#join">Créer mon espace</a></div>`;
   // Petite animation de l'aperçu : la jauge monte, la quête se coche, l'XP s'affiche.
   let n = 0;
@@ -142,23 +161,18 @@ function renderAuth(inviteRequired, stravaAvailable) {
     gauge($("#demoGauge"), n, "var(--good)");
     if (n >= 86) { clearInterval(tick); setTimeout(() => { const q = $("#mq"); if (q) { q.classList.add("on"); q.textContent = "✓"; $("#pop")?.classList.add("show"); } }, 500); }
   }, 30);
-  $("#tryDemo").onclick = $("#tryDemo2").onclick = startDemo;
+  if (!installed) $("#tryDemo").onclick = $("#tryDemo2").onclick = startDemo;
   const inv = () => encodeURIComponent($("#invite")?.value.trim() || "");
   $("#withStrava")?.addEventListener("click", () => (location.href = `/api/strava/login?invite=${inv()}`));
   $("#withCoros").onclick = () => (location.href = `/api/coros/login?region=eu&invite=${inv()}`);
   // La barre d'action du bas n'apparaît qu'une fois les boutons du haut sortis de l'écran.
-  new IntersectionObserver(([e]) => document.body.classList.toggle("scrolled", !e.isIntersecting)).observe($(".cta-row"));
+  if (!installed) new IntersectionObserver(([e]) => document.body.classList.toggle("scrolled", !e.isIntersecting)).observe($(".cta-row"));
   $("#signup").onclick = async () => {
     try {
-      const r = await api("/signup", { method: "POST", body: { invite: $("#invite")?.value } });
+      await api("/signup", { method: "POST", body: { invite: $("#invite").value } });
       document.body.classList.remove("landing");
-      app.innerHTML = `<div class="card"><h2>Bienvenue dans l'équipe 👋</h2>
-        <p class="sub">Voici ta clé pour retrouver ton espace sur un autre appareil. Garde-la dans tes notes, elle ne sera plus affichée.</p>
-        <div class="code">${esc(r.recoveryCode)}</div>
-        <div class="split"><button id="copy">Copier</button><button class="primary" id="next">C'est noté</button></div></div>`;
-      $("#copy").onclick = () => navigator.clipboard?.writeText(r.recoveryCode).then(() => toast("Code copié"));
-      $("#next").onclick = () => boot();
-    } catch (e) { toast(e.message); }
+      boot();
+    } catch (e) { if (e.status === 403) { $("#inviteBox").hidden = false; $("#invite").focus(); } toast(e.message); }
   };
   $("#login").onclick = async () => {
     try { await api("/login", { method: "POST", body: { code: $("#code").value } }); document.body.classList.remove("landing"); boot(); } catch (e) { toast(e.message); }
@@ -179,15 +193,15 @@ async function startDemo() {
 }
 
 // ---------- Profil et objectif ----------
-// Inscription en 3 étapes courtes plutôt qu'un long formulaire.
+// Inscription : deux questions puis la montre. Le reste (FC max, poids visé…) se complète dans le profil.
 const SPORT_ICONS = { swim: "🏊", bike: "🚴", run: "🏃", hybrid: "🏋️", other: "🧗" };
 const GOAL_ICONS = { ironman: "🔱", triathlon: "🏅", marathon: "🏃", trail: "⛰️", hyrox: "🏋️", weight: "⚖️", fitness: "💚" };
 let wiz = null;
 function renderWizard(step = 1) {
   wiz = wiz || { name: me.strava?.firstname || "", sports: [], goal: { type: "" }, vestiaire: true };
   $("#tabs").hidden = true;
-  const dots = [1, 2, 3, 4].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("");
-  const nav = (next = "Suivant", skip = false) => `<div class="split wiz-nav">${step > 1 ? `<button id="back">Retour</button>` : ""}${skip ? `<button id="skip">Passer</button>` : ""}<button class="primary" id="nextStep">${next}</button></div>`;
+  const dots = [1, 2, 3].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("");
+  const nav = (next = "Suivant") => `<div class="split wiz-nav">${step > 1 ? `<button id="back">Retour</button>` : ""}<button class="primary" id="nextStep">${next}</button></div>`;
   if (step === 1) {
     app.innerHTML = `<div class="wiz"><div class="dots">${dots}</div><h1>Salut ! Tu t'appelles comment&nbsp;?</h1>
       <input id="name" value="${esc(wiz.name)}" maxlength="40" placeholder="Ton prénom" autofocus>
@@ -206,50 +220,63 @@ function renderWizard(step = 1) {
     app.innerHTML = `<div class="wiz"><div class="dots">${dots}</div><h1>${esc(wiz.name)}, c'est quoi ton objectif&nbsp;?</h1>
       <div class="tiles">${Object.entries(GOALS).map(([k, v]) => `<button type="button" class="tile ${wiz.goal.type === k ? "on" : ""}" data-k="${k}"><span>${GOAL_ICONS[k]}</span>${v}</button>`).join("")}</div>
       <div class="grid2" style="margin-top:12px"><div><label for="goalName">Son nom (facultatif)</label><input id="goalName" value="${esc(wiz.goal.name || "")}" placeholder="Ex. Ironman de Nice"></div>
-      <div><label for="goalDate">La date</label><input id="goalDate" type="date" value="${esc(wiz.goal.date || "")}"></div></div>
-      ${nav()}</div>`;
+      <div><label for="goalDate">La date (facultatif)</label><input id="goalDate" type="date" value="${esc(wiz.goal.date || "")}"></div></div>
+      <label class="row" style="margin-top:16px;flex-wrap:nowrap"><input type="checkbox" id="vest" style="width:auto;flex:none" ${wiz.vestiaire ? "checked" : ""}> Apparaître au classement entre potes (ton prénom et tes points, rien d'autre)</label>
+      ${nav("C'est parti")}</div>`;
     for (const t of document.querySelectorAll(".tile")) t.onclick = () => { document.querySelectorAll(".tile").forEach((x) => x.classList.remove("on")); t.classList.add("on"); };
     $("#back").onclick = () => renderWizard(1);
-    $("#nextStep").onclick = () => {
+    $("#nextStep").onclick = async () => {
       const t = document.querySelector(".tile.on");
       if (!t) return toast("Choisis un objectif");
       wiz.goal = { ...wiz.goal, type: t.dataset.k, name: $("#goalName").value, date: $("#goalDate").value };
-      renderWizard(3);
-    };
-  } else if (step === 3) {
-    app.innerHTML = `<div class="wiz"><div class="dots">${dots}</div><h1>Pour affiner</h1><p class="sub">Tout est facultatif, tu pourras compléter plus tard.</p>
-      <div class="grid2">
-        <div><label for="tw">Poids visé (kg)</label><input id="tw" type="number" step="0.1" inputmode="decimal" value="${esc(wiz.goal.targetWeight || "")}"></div>
-        <div><label for="twd">Pour quand ?</label><input id="twd" type="date" value="${esc(wiz.goal.weightDate || "")}"></div>
-        <div><label for="hours">Heures dispo par semaine</label><input id="hours" type="number" inputmode="decimal" value="${esc(wiz.hoursPerWeek || "")}" placeholder="Ex. 8"></div>
-        <div><label for="sex">Sexe</label><select id="sex"><option value="m">Homme</option><option value="f" ${wiz.sex === "f" ? "selected" : ""}>Femme</option></select></div>
-        <div><label for="hrMax">FC max</label><input id="hrMax" type="number" inputmode="numeric" value="${esc(wiz.hrMax || "")}" placeholder="Ex. 185"></div>
-        <div><label for="hrRest">FC de repos</label><input id="hrRest" type="number" inputmode="numeric" value="${esc(wiz.hrRest || "")}" placeholder="Ex. 55"></div>
-      </div>
-      <label class="row" style="margin-top:16px"><input type="checkbox" id="vest" style="width:auto" ${wiz.vestiaire ? "checked" : ""}> Rejoindre le vestiaire (classement de la semaine entre potes)</label>
-      ${me.aiAvailable ? `<label class="row"><input type="checkbox" id="ai" style="width:auto"> Activer le coach IA</label>` : ""}
-      ${nav("C'est parti", true)}</div>`;
-    const collect = () => Object.assign(wiz, { hoursPerWeek: $("#hours").value, sex: $("#sex").value, hrMax: $("#hrMax").value, hrRest: $("#hrRest").value, vestiaire: $("#vest").checked, aiEnabled: $("#ai")?.checked || false, goal: { ...wiz.goal, targetWeight: $("#tw").value, weightDate: $("#twd").value } });
-    $("#back").onclick = () => { collect(); renderWizard(2); };
-    const finish = async () => {
-      collect();
+      wiz.vestiaire = $("#vest").checked;
       try {
         me = await api("/profile", { method: "POST", body: { profile: { ...wiz, tz: Intl.DateTimeFormat().resolvedOptions().timeZone } } });
-        renderWizard(4);
-      } catch (e) { toast(e.message); }
+      } catch (e) { return toast(e.message); }
+      if (me.coros.connected || me.strava.connected) return finishOnboarding();
+      renderWizard(3);
     };
-    $("#nextStep").onclick = finish; $("#skip").onclick = finish;
   } else {
-    app.innerHTML = `<div class="wiz"><div class="dots">${dots}</div><h1>Dernière étape : branche ta montre</h1>
-      <p class="sub">Plus l'appli a de données, plus ton point du matin est juste. Tu peux brancher les deux.</p>
-      <a class="btn big conn-big" href="/api/coros/connect?region=eu"><span>⌚</span><div><b>Connecter COROS</b><small>Activités, VFC, sommeil, récupération</small></div></a>
-      ${me.stravaAvailable ? `<a class="btn big conn-big strava" href="/api/strava/connect"><span>🟧</span><div><b>Se connecter avec Strava</b><small>Toutes tes activités, quelle que soit ta montre</small></div></a>` : ""}
-      <button class="btn big conn-big" id="wizPhone"><span>📱</span><div><b>Apple Santé ou Android</b><small>Sommeil, VFC, FC de repos, poids, séances (Garmin, Apple Watch, Samsung…)</small></div></button>
-      <p class="muted small">Montre Garmin ? Active la synchro Garmin vers Strava pour tes séances, et vers Apple Santé ou Health Connect pour le sommeil et le poids.</p>
-      <button id="later" style="width:100%;margin-top:6px">Plus tard, voir mon point du jour</button></div>`;
-    $("#wizPhone").onclick = () => { showTabs(); renderPhone(); };
-    $("#later").onclick = () => { showTabs(); go("today"); };
+    app.innerHTML = `<div class="wiz"><div class="dots">${dots}</div><h1>T'as quoi au poignet&nbsp;?</h1>
+      <p class="sub">Tu pourras changer ou en ajouter une autre plus tard.</p>
+      <div class="tiles">${WATCHES.map(([k, ic, l]) => `<button type="button" class="tile" data-w="${k}"><span>${ic}</span>${l}</button>`).join("")}</div>
+      <div id="watchHelp"></div>
+      <button id="later" style="width:100%;margin-top:14px">Plus tard, voir mon point du jour</button></div>`;
+    $("#later").onclick = finishOnboarding;
+    for (const t of document.querySelectorAll(".tile")) t.onclick = () => {
+      document.querySelectorAll(".tile").forEach((x) => x.classList.toggle("on", x === t));
+      pickWatch(t.dataset.w);
+    };
   }
+}
+const WATCHES = [["coros", "⌚", "COROS"], ["garmin", "🔺", "Garmin"], ["apple", "🍎", "Apple Watch"], ["samsung", "📱", "Samsung ou autre Android"], ["other", "🧭", "Polar, Suunto, Wahoo…"], ["none", "✋", "Pas de montre"]];
+// Une seule chose à faire par montre, au lieu de toutes les options d'un coup.
+function pickWatch(w) {
+  const box = $("#watchHelp");
+  const strava = me.stravaAvailable;
+  const card = (txt, btn) => { box.innerHTML = `<div class="card" style="margin-top:14px"><p>${txt}</p>${btn}</div>`; box.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  if (w === "none") return finishOnboarding();
+  if (w === "coros") return card("Connecte-toi avec ton compte COROS et accepte : séances, sommeil et récup arrivent tout seuls.", `<a class="btn primary big" style="width:100%" href="/api/coros/connect?region=eu">Connecter COROS</a>`);
+  if ((w === "garmin" || w === "other") && strava) return card("Le plus simple est de passer par Strava, si ta montre y envoie déjà tes séances.", `<a class="btn big strava" style="width:100%" href="/api/strava/connect">Connecter Strava</a>`);
+  const phone = w === "apple" ? "ios" : w === "samsung" ? "android" : /android/i.test(navigator.userAgent) ? "android" : "ios";
+  card(`Tes données passent par ton téléphone (${phone === "ios" ? "Apple Santé" : "Health Connect"}). C'est un réglage à faire une fois, en cinq minutes environ. Rien ne presse : en attendant, ton ressenti du matin suffit pour avoir ta note.`,
+    `<div class="split"><button id="phoneNow">Le faire maintenant</button><button class="primary" id="phoneLater">Commencer sans</button></div>`);
+  $("#phoneNow").onclick = () => { showTabs(); renderPhone(phone); };
+  $("#phoneLater").onclick = finishOnboarding;
+}
+function finishOnboarding() {
+  try { localStorage.removeItem("invite"); } catch { /* */ }
+  data = null;
+  showTabs(); go("today"); offerInstall();
+}
+
+// Lien d'invitation : ton pote arrive avec le code déjà rempli.
+async function shareInvite() {
+  if (demo) return toast("En démo, pas d'invitation : crée ton espace pour de vrai !");
+  const url = location.origin + (me.inviteCode ? `/?i=${encodeURIComponent(me.inviteCode)}` : "/");
+  const text = "Rejoins-moi sur Le Finisher : chaque matin ta forme, ta séance, et un classement entre nous. Touche le lien, tout est déjà rempli.";
+  if (navigator.share) { try { await navigator.share({ title: "Le Finisher", text, url }); } catch { /* partage annulé */ } return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Invitation copiée, colle-la à ton pote"); } catch { prompt("Copie ce lien :", url); }
 }
 
 function renderProfile(first) {
@@ -354,9 +381,11 @@ async function renderToday() {
     <p><button class="primary" id="saveCi">Enregistrer</button></p>
   </div>
   <div class="card"><h2>Ma semaine</h2>${weekLine(p.week)}</div>
+  ${me.profile.hrMax ? "" : `<div class="card flat"><p class="muted">Ta charge est calculée avec des valeurs moyennes. Ajoute ta FC max, ta FC de repos et ton sexe pour qu'elle te ressemble.</p><button id="refine">Compléter</button></div>`}
   ${d.sources.strava ? `<div class="powered">Données d'activité <b>Powered by Strava</b></div>` : ""}`;
   gauge($("#gauge"), r.score, st.color);
   bindQuests();
+  $("#refine")?.addEventListener("click", () => renderProfile(false));
   $("#toSettings")?.addEventListener("click", (e) => { e.preventDefault(); go("settings"); });
   for (const sc of document.querySelectorAll(".scale")) for (const b of sc.querySelectorAll("button")) b.onclick = () => { sc.querySelectorAll("button").forEach((x) => x.classList.remove("on")); b.classList.add("on"); };
   $("#saveCi").onclick = async () => {
@@ -477,16 +506,17 @@ async function renderGame() {
     <p class="sub">${nf(g.weekly.target, 1)} h d'entraînement d'ici dimanche (80 % de ta dispo déclarée).</p>
     <div class="xpbar" style="height:12px"><i style="width:${Math.min(100, Math.round((g.weekly.hours / g.weekly.target) * 100))}%"></i></div>
     <p class="muted">${nf(g.weekly.hours, 1)} h faites${g.weekly.done ? " · défi réussi, +100 XP" : ` · ${g.weekly.daysLeft} jours restants`}</p></div>
-  <div class="card"><h2>Le vestiaire</h2><div id="board"><p class="muted">…</p></div></div>
+  <div class="card"><h2>Le vestiaire</h2><div id="board"><p class="muted">…</p></div><p><button id="inviteBtn" style="width:100%">Inviter un pote</button></p></div>
   <div class="card"><h2>Badges</h2><div class="badges">${g.badges.map((b) => `<div class="bdg ${b.earned ? "" : "off"}" title="${esc(b.desc)}"><span class="e">${b.icon}</span><b>${esc(b.name)}</b><small>${b.earned ? new Date(b.earned + "T12:00:00").toLocaleDateString("fr-FR") : esc(b.desc)}</small></div>`).join("")}</div></div>
   <div class="card"><h2>Les niveaux</h2><ul class="ladder">${LEVELS.map(([n, x], i) => `<li class="${i + 1 === g.level.index ? "cur" : i + 1 < g.level.index ? "ok" : ""}"><span>${i + 1}. ${n}</span><span>${nf(x)} XP</span></li>`).join("")}</ul>
     <p class="muted">Ressenti +20 XP, séance du jour +40, quête bonus +15, journée parfaite +15, défi de la semaine +100, chaque badge +50.</p></div>`;
+  $("#inviteBtn").onclick = shareInvite;
   try {
     const v = await api("/vestiaire");
     if (view !== "game") return;
     $("#board").innerHTML = !v.enabled
       ? `<p class="muted">Rejoins le vestiaire depuis ton profil pour te mesurer à tes potes chaque semaine. Seuls ton prénom, tes ressentis remplis (10 pts) et tes séances déclarées (20 pts) sont partagés.</p><button id="joinV">Modifier mon profil</button>`
-      : v.members.length < 2 ? `<p class="muted">Tu es seul pour l'instant. Partage le lien et le code d'invitation à tes potes.</p>${board(v.members)}` : board(v.members);
+      : v.members.length < 2 ? `<p class="muted">Tu es seul pour l'instant. Envoie une invitation, ton pote n'aura aucun code à taper.</p>${board(v.members)}` : board(v.members);
     $("#joinV")?.addEventListener("click", () => renderProfile(false));
   } catch (e) { $("#board").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
@@ -614,12 +644,13 @@ async function renderAdmin() {
     <label for="ssec">Client Secret</label><input id="ssec" type="password" placeholder="${a.hasStravaSecret ? "Déjà enregistré (laisser vide pour garder)" : ""}">
     <p class="muted small">Au départ, Strava n'autorise qu'un seul athlète (toi). Pour tes potes, passe à 10 dans le tableau de bord API Strava (abonnement Strava requis).</p>`}</div>
   <div class="card"><h2>Code d'invitation</h2>
-    ${a.fromEnv.invite ? `<p class="ok">Réglé dans Netlify.</p>` : `<p class="muted">Demandé à la création d'un espace. Laisse vide pour un accès libre.</p><input id="inv" value="${esc(a.invite || "")}" placeholder="Ex. FINISHER2027">`}</div>
+    ${a.fromEnv.invite ? `<p class="ok">Réglé dans Netlify.</p>` : `<p class="muted">Demandé à la création d'un espace. Laisse vide pour un accès libre.</p><input id="inv" value="${esc(a.invite || "")}" placeholder="Un mot que tes potes ne devineront pas seuls">`}</div>
+  <div class="card"><h2>Raccourci iPhone tout prêt</h2><p class="muted">Construis le raccourci Apple Santé une fois sur ton iPhone (étapes dans Réglages, Apple Santé), sans laisser ton adresse personnelle dedans, puis Partager → Copier le lien iCloud. Colle-le ici : tes potes n'auront plus qu'à l'ajouter.</p><input id="short" inputmode="url" value="${esc(a.shortcut || "")}" placeholder="https://www.icloud.com/shortcuts/…"></div>
   <div class="split"><button id="backSettings">Retour</button><button class="primary" id="saveAdmin">Enregistrer</button></div>`;
   $("#backSettings").onclick = () => go("settings");
   $("#saveAdmin").onclick = async () => {
     try {
-      await api("/admin", { method: "POST", body: { stravaId: $("#sid")?.value, stravaSecret: $("#ssec")?.value, invite: $("#inv") ? $("#inv").value : undefined } });
+      await api("/admin", { method: "POST", body: { stravaId: $("#sid")?.value, stravaSecret: $("#ssec")?.value, invite: $("#inv") ? $("#inv").value : undefined, shortcut: $("#short").value } });
       me = await api("/me"); toast("Réglages enregistrés"); go("settings");
     } catch (e) { toast(e.message); }
   };
@@ -650,7 +681,13 @@ async function renderPhone(tab) {
     <li>Règle la synchro programmée, par exemple toutes les heures ou à 7 h chaque matin.</li>
     <li>Appuie sur « Sync now » une première fois, puis reviens ici : la date de dernière réception doit s'afficher.</li>
   </ol></div>` : `
-  <div class="card"><h2>iPhone : un raccourci gratuit</h2>
+  ${info.shortcut ? `<div class="card"><h2>iPhone : le raccourci tout prêt</h2><ol class="howto">
+      <li>Copie ton adresse personnelle juste au-dessus.</li>
+      <li>Ajoute le raccourci, et colle ton adresse à l'endroit prévu (action « Obtenir le contenu de l'URL »).</li>
+      <li>Lance-le une fois et accepte l'accès à Santé.</li>
+      <li>Pour qu'il parte tout seul : Raccourcis, Automatisation, +, Heure de la journée, 7 h 30, puis choisis ce raccourci.</li></ol>
+      <a class="btn primary big" style="width:100%" href="${esc(info.shortcut)}" target="_blank" rel="noopener">Ajouter le raccourci</a></div>` : ""}
+  <details class="card" ${info.shortcut ? "" : "open"}><summary><b>${info.shortcut ? "Le construire moi-même" : "iPhone : un raccourci gratuit"}</b></summary>
     <p class="muted">On utilise l'app Raccourcis d'Apple, déjà installée. Compte 5 minutes la première fois. Les noms des actions peuvent varier un peu selon ta version d'iOS.</p>
     <ol class="howto">
       <li>Ouvre <b>Raccourcis</b>, onglet <b>Automatisation</b>, puis <b>+</b> et <b>Heure de la journée</b>. Choisis 7 h 30, tous les jours, et « Exécuter immédiatement ».</li>
@@ -660,7 +697,7 @@ async function renderPhone(tab) {
       <li>Termine par <b>Obtenir le contenu de l'URL</b> : colle ton adresse, méthode <b>POST</b>, corps de requête <b>JSON</b> avec ces champs : <code>hrv</code>, <code>restingHr</code>, <code>weight</code>, <code>sleepMinutes</code> (chacun relié au résultat correspondant).</li>
       <li>Lance le raccourci une fois à la main et reviens ici : la date de dernière réception doit s'afficher.</li>
     </ol>
-    <p class="muted">Tu préfères une appli toute faite ? « Health Webhook » sur l'App Store (payante, du même auteur que l'appli Android) devrait marcher avec la même adresse, mais je ne l'ai pas encore testée.</p></div>`}
+    <p class="muted">Tu préfères une appli toute faite ? « Health Webhook » sur l'App Store (payante, du même auteur que l'appli Android) devrait marcher avec la même adresse, mais je ne l'ai pas encore testée.</p></details>`}
   <div class="card"><h2>Ce qui est utilisé</h2><p class="muted">VFC de la nuit, sommeil, FC de repos et poids alimentent ta note du matin et tes courbes. Les séances du téléphone s'ajoutent à ta charge, sans doublon avec Strava ou COROS. Si tu as aussi COROS, ce sont les chiffres COROS qui passent en premier.</p>
     ${info.lastSync ? `<button class="danger" id="phoneOff">Arrêter et effacer les données du téléphone</button>` : ""}</div>
   <button id="backSettings" style="width:100%">Retour aux réglages</button>`;
@@ -688,15 +725,17 @@ async function renderSettings() {
     <p class="muted">Chacun connecte ses propres comptes. Tes données ne sont visibles que par toi. Si ta montre COROS est déjà synchronisée avec Strava, les doublons sont fusionnés automatiquement.</p>
   </div>
   <div class="card"><h2>Profil et objectif</h2><p class="sub">${esc(me.profile.name)} · ${esc(GOALS[me.profile.goal?.type] || "")} · ${me.profile.sports.map((s) => SPORTS[s]).join(", ")}</p><button id="editProfile">Modifier</button></div>
-  <div class="card"><h2>Accès depuis un autre appareil</h2><p class="muted">Génère un nouveau code de récupération (l'ancien ne marchera plus).</p><button id="newCode">Nouveau code</button><div id="codeOut"></div></div>
+  <div class="card"><h2>Code de secours</h2><p class="muted">Pour retrouver ton espace sur un autre appareil ou si tu changes de téléphone. Un nouveau code remplace l'ancien.</p><button id="newCode">Créer mon code</button><div id="codeOut"></div></div>
   <div class="card"><h2>Mes données</h2>
     <div class="row"><a class="btn" href="/api/export">Exporter (JSON)</a><button id="logout">Me déconnecter</button><button class="danger" id="del">Supprimer mon compte</button></div>
     <p class="muted">Les activités Strava ne sont jamais stockées : elles sont lues à chaque ouverture. On garde seulement ton profil, tes saisies et des jetons de connexion chiffrés.</p></div>
   <div class="card"><h2>📲 Installer l'appli</h2><p class="muted">${isStandalone() ? "C'est fait, tu utilises déjà l'appli installée." : "Ajoute Le Finisher sur ton écran d'accueil, comme une vraie appli."}</p>${isStandalone() ? "" : `<button id="installNow" class="primary">Installer</button>`}</div>
+  <div class="card"><h2>Inviter un pote</h2><p class="muted">Il reçoit un lien avec le code déjà rempli.</p><button id="inviteBtn">Envoyer une invitation</button></div>
   ${me.isAdmin || me.adminClaimable ? `<div class="card"><h2>🛠️ Administration</h2><p class="muted">${me.isAdmin ? "Tu gères les réglages du site : Strava, code d'invitation." : "Personne n'administre encore le site. Si c'est ton appli, prends la main pour régler Strava et le code d'invitation."}</p><button id="adminBtn">${me.isAdmin ? "Ouvrir" : "Devenir administrateur"}</button></div>` : ""}`;
   $("#editProfile").onclick = () => renderProfile(false);
   $("#phoneCfg").onclick = () => renderPhone();
-  $("#installNow")?.addEventListener("click", async () => { if (installEvt) { installEvt.prompt(); installEvt = null; } else installSheet(); });
+  $("#installNow")?.addEventListener("click", installSheet);
+  $("#inviteBtn").onclick = shareInvite;
   $("#toAdmin")?.addEventListener("click", () => renderAdmin());
   $("#adminBtn")?.addEventListener("click", async () => {
     if (!me.isAdmin) { try { await api("/admin/claim", { method: "POST" }); me = await api("/me"); } catch (e) { return toast(e.message); } }
@@ -718,36 +757,95 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
 // ---------- Installation sur le téléphone ----------
 let installEvt = null;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; showInstall(); });
-window.addEventListener("appinstalled", () => { installEvt = null; $("#installBar")?.remove(); toast("Appli installée 🎉"); });
+const UA = navigator.userAgent;
 const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const inAppBrowser = () => /Instagram|FBAN|FBAV|Messenger|WhatsApp|Line\/|Snapchat|TikTok/i.test(navigator.userAgent);
+const isIOS = () => /iphone|ipad|ipod/i.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = () => /android/i.test(UA);
+const inAppBrowser = () => /Instagram|FBAN|FBAV|Messenger|WhatsApp|Line\/|Snapchat|TikTok|musical_ly/i.test(UA);
+// Safari 26 a rangé Partager derrière ⋯. Le numéro d'iOS est figé dans l'identifiant, celui de Safari non.
+const safariVersion = () => Number((UA.match(/Version\/(\d+)/) || [])[1]) || 0;
+
+function setManifest(href) {
+  let l = $("link[rel=manifest]", document.head);
+  if (!href) return l?.remove();
+  if (!l) { l = document.createElement("link"); l.rel = "manifest"; document.head.appendChild(l); }
+  l.href = href;
+}
+// Sur iPhone, pas de manifeste avant l'écran d'installation : il doit porter l'adresse personnelle.
+if (!isIOS()) setManifest("/manifest.webmanifest");
+
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if ($("#sheet")) installSheet(); else showInstall(); });
+window.addEventListener("appinstalled", () => { installEvt = null; $("#installBar")?.remove(); closeSheet(); toast("Appli installée 🎉"); });
+
+const canInstall = () => !isStandalone() && !demo && (installEvt || isIOS() || isAndroid());
+function offerInstall() { if (canInstall()) installSheet(); }
+// Le bandeau ne sort qu'une fois l'espace créé : installer avant ne sert à rien. Exception :
+// le navigateur d'Instagram, dont il faut sortir dès le début.
 function showInstall() {
-  if (isStandalone() || $("#installBar")) return;
+  if (!canInstall() || $("#installBar") || $("#sheet")) return;
+  if (!me?.onboarded && !inAppBrowser()) return;
   try { if (localStorage.getItem("installLater") > Date.now()) return; } catch { /* stockage indisponible */ }
-  if (!installEvt && !isIOS() && !inAppBrowser() && !/android/i.test(navigator.userAgent)) return;
   const bar = document.createElement("div");
   bar.id = "installBar";
   bar.className = "installbar";
-  bar.innerHTML = `<span class="ib-ic">📲</span><div><b>Installe Le Finisher</b><small>${inAppBrowser() ? "Ouvre d'abord la page dans Safari ou Chrome" : "Une icône sur ton écran d'accueil, en plein écran"}</small></div><button class="primary" id="ibGo">Installer</button><button class="ib-x" id="ibX" aria-label="Plus tard">✕</button>`;
+  bar.innerHTML = `<span class="ib-ic">📲</span><div><b>${inAppBrowser() ? "Ouvre dans ton navigateur" : "Mets Le Finisher sur ton écran"}</b><small>${inAppBrowser() ? "Ici, l'appli ne peut pas s'installer" : "Dix secondes, et tu restes connecté"}</small></div><button class="primary" id="ibGo">${inAppBrowser() ? "Comment" : "Installer"}</button><button class="ib-x" id="ibX" aria-label="Plus tard">✕</button>`;
   document.body.appendChild(bar);
   $("#ibX").onclick = () => { bar.remove(); try { localStorage.setItem("installLater", Date.now() + 3 * 86400000); } catch { /* */ } };
-  $("#ibGo").onclick = async () => {
-    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === "accepted") bar.remove(); installEvt = null; return; }
-    installSheet();
-  };
+  $("#ibGo").onclick = installSheet;
 }
-function installSheet() {
-  const c = $("#celebrate");
-  const ig = inAppBrowser();
-  c.innerHTML = `<div class="box" style="text-align:left"><h2>Installer l'appli</h2>
-    ${ig ? `<p>Tu es dans le navigateur d'Instagram (ou d'une autre appli), qui ne permet pas l'installation.</p><ol class="howto"><li>Touche les <b>⋯</b> en haut à droite.</li><li>Choisis <b>Ouvrir dans le navigateur</b> (Safari sur iPhone, Chrome sur Android).</li><li>Reviens sur ce bouton « Installer ».</li></ol>`
-    : isIOS() ? `<ol class="howto"><li>Ouvre la page dans <b>Safari</b>.</li><li>Touche le bouton <b>Partager</b> <span class="share-ic">⬆︎</span> en bas de l'écran.</li><li>Fais défiler et choisis <b>Sur l'écran d'accueil</b>.</li><li>Touche <b>Ajouter</b> : l'icône Le Finisher apparaît avec tes autres applis.</li></ol>`
-    : `<ol class="howto"><li>Ouvre la page dans <b>Chrome</b>.</li><li>Touche le menu <b>⋮</b> en haut à droite.</li><li>Choisis <b>Installer l'application</b> (ou « Ajouter à l'écran d'accueil »).</li></ol>`}
-    <button class="primary" id="sheetOk" style="width:100%">Compris</button></div>`;
-  c.hidden = false;
-  $("#sheetOk").onclick = () => (c.hidden = true);
+function closeSheet() {
+  if (!$("#sheet")) return;
+  $("#sheet").remove();
+  if (isIOS()) { setManifest(null); history.replaceState(null, "", "/"); }
+}
+const SHARE = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PLUS = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const key = (ic, t) => `<span class="key">${ic} ${t}</span>`;
+async function installSheet() {
+  $("#installBar")?.remove();
+  $("#sheet")?.remove();
+  const el = document.createElement("div");
+  el.id = "sheet";
+  el.className = "sheet";
+  document.body.appendChild(el);
+  const paint = (title, inner, arrow = "") => {
+    el.innerHTML = `<div class="box" role="dialog" aria-label="${title}"><button class="ib-x" id="sheetX" aria-label="Fermer">✕</button><h2>${title}</h2>${inner}</div>${arrow ? `<div class="arrow ${arrow}" aria-hidden="true">↓</div>` : ""}`;
+    $("#sheetX").onclick = closeSheet;
+  };
+  const link = location.origin + (invite ? `/?i=${encodeURIComponent(invite)}` : "/");
+  if (inAppBrowser()) {
+    if (isAndroid()) {
+      const u = new URL(link);
+      return paint("Ouvre dans Chrome", `<p class="sub">Le navigateur d'Instagram bloque l'installation.</p><a class="btn primary big" style="width:100%" href="intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;end">Ouvrir dans Chrome</a>`);
+    }
+    paint("Ouvre dans Safari", `<p class="sub">Le navigateur d'Instagram bloque l'installation.</p><ol class="taps"><li>Touche ${key("•••", "")} en haut à droite</li><li>Choisis ${key("", "Ouvrir dans le navigateur")}</li></ol><p class="muted small">Tu ne le trouves pas ? Copie le lien et colle-le dans Safari.</p><button id="copyLink" style="width:100%">Copier le lien</button>`);
+    $("#copyLink").onclick = () => navigator.clipboard?.writeText(link).then(() => toast("Lien copié"));
+    return;
+  }
+  if (installEvt) {
+    paint("Mets Le Finisher sur ton écran", `<p class="sub">Une icône comme une vraie appli, et tu restes connecté.</p><button class="primary big" id="doInstall" style="width:100%">Installer</button>`);
+    $("#doInstall").onclick = async () => { const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice; closeSheet(); };
+    return;
+  }
+  if (!isIOS()) return paint("Mets Le Finisher sur ton écran", `<ol class="taps"><li>Touche le menu ${key("⋮", "")} en haut à droite</li><li>Choisis ${key("", "Installer l'application")} ou ${key("", "Ajouter à l'écran d'accueil")}</li></ol>`);
+
+  // iPhone : on prépare l'adresse de l'icône avant de montrer les gestes.
+  const q = new URLSearchParams();
+  if (me) {
+    paint("Mets Le Finisher sur ton écran", `<p class="loading">Je prépare ton icône…</p>`);
+    try { q.set("k", (await api("/install-token", { method: "POST" })).k); } catch (e) { closeSheet(); return toast(e.message); }
+    if (!el.isConnected) return;
+  } else if (invite) q.set("i", invite);
+  const qs = q.toString() ? "?" + q : "";
+  setManifest("/api/manifest" + qs);
+  history.replaceState(null, "", "/" + qs);
+  const chrome = /CriOS|EdgiOS|FxiOS/i.test(UA);
+  const modern = !chrome && safariVersion() >= 26;
+  const first = chrome ? `<li>Touche ${key(SHARE, "")} à côté de l'adresse</li>`
+    : modern ? `<li>Touche ${key("•••", "")} à côté de l'adresse, puis ${key(SHARE, "Partager")}</li>`
+    : `<li>Touche ${key(SHARE, "")} dans la barre de Safari</li>`;
+  paint("Mets Le Finisher sur ton écran", `<ol class="taps">${first}<li>Descends dans la liste et choisis ${key(PLUS, "Sur l'écran d'accueil")}</li><li>Touche ${key("", "Ajouter")}</li></ol>
+    <p class="muted small">${me ? "Garde cette fenêtre ouverte pendant les trois gestes. Ensuite, ouvre l'icône : tu seras déjà connecté." : "Garde cette fenêtre ouverte pendant les trois gestes."}</p>`, chrome ? "" : modern ? "right" : "center");
 }
 setTimeout(showInstall, 2500);
 boot();

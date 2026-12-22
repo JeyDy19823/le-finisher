@@ -32,10 +32,13 @@ function publicUser(u) {
     inviteRequired: !!CFG.invite,
     isAdmin: CFG.adminId === u.id,
     adminClaimable: !CFG.adminId,
+    inviteCode: CFG.invite,
   };
 }
 
 let CFG = {};
+const inviteOk = (code) => !CFG.invite || String(code || "").trim().toUpperCase() === CFG.invite.toUpperCase();
+const INSTALL_TTL = 24 * 3600 * 1000;
 
 // ---------- Jetons ----------
 async function stravaToken(u) {
@@ -139,7 +142,7 @@ N'invente aucune donnée absente. Si une donnée manque, n'en parle pas.`;
 async function findOrCreate(mapKey, invite) {
   const link = await db.get(mapKey);
   if (link) { const u = await users.get(link.userId); if (u) return u; }
-  if (CFG.invite && String(invite || "").trim() !== CFG.invite) return null;
+  if (!inviteOk(invite)) return null;
   const u = { id: newId(), createdAt: Date.now(), checkins: {} };
   await users.save(u);
   await db.set(mapKey, { userId: u.id });
@@ -172,7 +175,7 @@ export default async (req) => {
     CFG = await appConfig();
     // Création de compte (avec code d'invitation si défini).
     if (path === "/signup" && method === "POST") {
-      if (CFG.invite && String(body.invite || "").trim() !== CFG.invite) return json({ error: "Code d'invitation incorrect" }, 403);
+      if (!inviteOk(body.invite)) return json({ error: "Code d'invitation incorrect" }, 403);
       const id = newId();
       const code = newRecoveryCode();
       await users.save({ id, createdAt: Date.now(), checkins: {}, recoveryHash: hash(code) });
@@ -183,6 +186,27 @@ export default async (req) => {
       const code = String(body.code || "").trim().toUpperCase();
       const link = code && (await db.get(`codes/${hash(code)}`));
       if (!link) return json({ error: "Code inconnu" }, 404);
+      return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(link.userId) });
+    }
+    // Installation iPhone : l'icône n'hérite pas de la session de Safari. Son adresse de départ
+    // porte donc un jeton à usage unique (24 h), échangé contre une session à la première ouverture.
+    if (path === "/manifest") {
+      const q = new URLSearchParams();
+      const k = url.searchParams.get("k") || "", i = url.searchParams.get("i") || "";
+      if (/^[\w-]{16,64}$/.test(k)) q.set("k", k);
+      if (i) q.set("i", i.slice(0, 40));
+      const start = q.toString() ? `/?${q}` : "/";
+      return json({
+        id: "/", name: "Le Finisher", short_name: "Finisher", start_url: start, scope: "/", display: "standalone", orientation: "portrait",
+        background_color: "#121211", theme_color: "#121211", lang: "fr",
+        icons: [192, 512].map((n) => ({ src: `/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })),
+      }, 200, { "Content-Type": "application/manifest+json" });
+    }
+    if (path === "/install-claim" && method === "POST") {
+      const ref = `install/${hash(String(body.k || ""))}`;
+      const link = body.k && (await db.get(ref));
+      if (link) await db.del(ref);
+      if (!link || Date.now() - link.at > INSTALL_TTL || !(await users.get(link.userId))) return json({ error: "Lien d'installation expiré" }, 404);
       return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(link.userId) });
     }
     if (path === "/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": clearCookie });
@@ -259,6 +283,15 @@ export default async (req) => {
 
     if (path === "/me") return json(publicUser(u));
 
+    if (path === "/install-token" && method === "POST") {
+      const k = newId() + newId();
+      if (u.installRef) await db.del(`install/${u.installRef}`);
+      u.installRef = hash(k);
+      await db.set(`install/${u.installRef}`, { userId: u.id, at: Date.now() });
+      await users.save(u);
+      return json({ k });
+    }
+
     if (path === "/profile" && method === "POST") {
       const p = body.profile || {};
       u.profile = {
@@ -304,13 +337,14 @@ export default async (req) => {
       const host = new URL(origin(req)).host;
       if (method === "POST") {
         if (CFG.adminId !== u.id) return json({ error: "Réservé à l'administrateur" }, 403);
-        await saveAppConfig({ stravaId: body.stravaId, stravaSecret: body.stravaSecret, invite: body.invite });
+        if (body.shortcut && !/^https:\/\/www\.icloud\.com\/shortcuts\/[\w-]+\/?$/.test(String(body.shortcut).trim())) return json({ error: "Le lien du raccourci doit commencer par https://www.icloud.com/shortcuts/" }, 400);
+        await saveAppConfig({ stravaId: body.stravaId, stravaSecret: body.stravaSecret, invite: body.invite, shortcut: body.shortcut });
         CFG = await appConfig();
       }
       return json({
         isAdmin: CFG.adminId === u.id, claimable: !CFG.adminId,
         stravaId: CFG.adminId === u.id ? CFG.stravaId : null, hasStravaSecret: !!CFG.stravaSecret,
-        invite: CFG.adminId === u.id ? CFG.invite : null, fromEnv: CFG.fromEnv, callbackDomain: host,
+        invite: CFG.adminId === u.id ? CFG.invite : null, fromEnv: CFG.fromEnv, shortcut: CFG.shortcut, callbackDomain: host,
         users: CFG.adminId === u.id ? ((await db.get("vestiaire/index")) || { ids: [] }).ids.length : null,
       });
     }
@@ -409,7 +443,7 @@ export default async (req) => {
         await db.set(`phone/${u.phoneTokenHash}`, { userId: u.id });
         await users.save(u);
       }
-      return json({ url: `${origin(req)}/api/ingest/${token}`, lastSync: u.phone?.lastSync || null, days: Object.keys(u.phone?.days || {}).length, workouts: Object.keys(u.phone?.workouts || {}).length });
+      return json({ url: `${origin(req)}/api/ingest/${token}`, shortcut: CFG.shortcut, lastSync: u.phone?.lastSync || null, days: Object.keys(u.phone?.days || {}).length, workouts: Object.keys(u.phone?.workouts || {}).length });
     }
     if (path === "/phone/disconnect" && method === "POST") {
       if (u.phoneTokenHash) await db.del(`phone/${u.phoneTokenHash}`);
@@ -449,6 +483,7 @@ export default async (req) => {
       if (u.strava) { try { await strava.deauthorize(await stravaToken(u)); } catch { /* */ } await db.del(`strava/${u.strava.athleteId}`); }
       if (u.recoveryHash) await db.del(`codes/${u.recoveryHash}`);
       if (u.phoneTokenHash) await db.del(`phone/${u.phoneTokenHash}`);
+      if (u.installRef) await db.del(`install/${u.installRef}`);
       if (u.coros?.sub) await db.del(`coros/${u.coros.region}/${u.coros.sub}`);
       const idx = (await db.get("vestiaire/index")) || { ids: [] };
       if (idx.ids.includes(u.id)) await db.set("vestiaire/index", { ids: idx.ids.filter((i) => i !== u.id) });

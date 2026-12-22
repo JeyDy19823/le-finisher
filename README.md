@@ -18,7 +18,13 @@ PWA multi-utilisateurs : chaque sportif crée son espace, choisit son objectif, 
 
 La page d'accueil suit ce qui marche sur les projets fitness open source de GitHub (Endurain, Lyftr, wingfit, openGym) : une promesse en une phrase, l'aperçu animé du vrai écran, une démo jouable sans compte, trois étapes pour comprendre, et un mot clair sur la confidentialité. La démo utilise un athlète fictif dont les données passent dans le vrai moteur : `public/demo.json` est régénéré à chaque déploiement par `node scripts/make-demo.mjs`.
 
-L'inscription se fait en 4 écrans courts (prénom et sports, objectif, réglages facultatifs, connexion de la montre) au lieu d'un long formulaire.
+L'inscription tient en deux questions (prénom et sports, objectif) puis le choix de la montre. FC max, poids visé et le reste se complètent dans le profil.
+
+## Invitation et installation
+
+- Lien d'invitation `/?i=CODE` : le code est déjà rempli. Il s'envoie depuis Défis ou Réglages.
+- iPhone : l'icône de l'écran d'accueil ne partage pas la session de Safari. À l'ouverture de la fenêtre d'installation, `/api/install-token` crée un jeton à usage unique (24 h, stocké haché) placé dans l'adresse de départ de l'icône (`/api/manifest?k=…`). La première ouverture l'échange contre une session (`/api/install-claim`), uniquement en mode appli installée.
+- Les gestes affichés dépendent du navigateur (Safari 26 et plus, Safari plus ancien, Chrome iPhone, Android, navigateur d'Instagram).
 
 ## Gamification
 

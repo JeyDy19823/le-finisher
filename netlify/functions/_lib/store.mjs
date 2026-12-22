@@ -91,6 +91,7 @@ export async function appConfig() {
     stravaId: process.env.STRAVA_CLIENT_ID || c.stravaId || null,
     stravaSecret: process.env.STRAVA_CLIENT_SECRET || secret || null,
     invite: process.env.INVITE_CODE || c.invite || null,
+    shortcut: c.shortcut || null,
     fromEnv: { strava: !!process.env.STRAVA_CLIENT_ID, invite: !!process.env.INVITE_CODE },
     adminId: c.adminId || null,
   };
@@ -101,6 +102,7 @@ export async function saveAppConfig(patch) {
   if (patch.stravaId !== undefined) next.stravaId = String(patch.stravaId || "").trim() || null;
   if (patch.stravaSecret) next.stravaSecret = encrypt({ v: String(patch.stravaSecret).trim() });
   if (patch.invite !== undefined) next.invite = String(patch.invite || "").trim() || null;
+  if (patch.shortcut !== undefined) next.shortcut = String(patch.shortcut || "").trim() || null;
   if (patch.adminId) next.adminId = patch.adminId;
   await db.set("config/app", next);
 }
