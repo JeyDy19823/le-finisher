@@ -64,8 +64,8 @@ async function boot() {
   if (params.get("connecte")) offerInstall();
 }
 
-// Trois onglets ; le reste s'ouvre depuis « Moi » avec un bouton retour.
-const TABS = { today: "today", game: "game", me: "me", detail: "today" };
+// Quatre onglets ; le reste s'ouvre depuis « Moi » avec un bouton retour.
+const TABS = { today: "today", dash: "dash", game: "game", me: "me", detail: "today" };
 function showTabs() {
   $("#tabs").hidden = false;
   for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => go(b.dataset.view);
@@ -77,7 +77,7 @@ function go(v) {
   const main = v in TABS && v !== "detail";
   document.body.classList.toggle("map", v === "today");
   document.body.classList.toggle("tabview", main);
-  $("#refresh").hidden = !["me", "detail", "dash", "goal"].includes(v);
+  $("#refresh").hidden = !["detail", "goal"].includes(v);
   $("#back").hidden = main;
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-current", String(b.dataset.view === (TABS[v] || "me")));
   window.scrollTo(0, 0);
@@ -95,7 +95,7 @@ window.addEventListener("resize", () => play.resize());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || demo || !data || !me?.onboarded) return;
   const today = new Date().toLocaleDateString("fr-CA", { timeZone: me.profile.tz || undefined });
-  if (data.point.today !== today && ["today", "me", "detail"].includes(view) && !document.querySelector("#play:not([hidden])")) { data = null; go(view); }
+  if (data.point.today !== today && ["today", "dash", "me", "detail"].includes(view) && !document.querySelector("#play:not([hidden])")) { data = null; go(view); }
 });
 
 // ---------- Accueil, démo et accès ----------
@@ -170,7 +170,7 @@ function renderAuth(inviteRequired, stravaAvailable) {
 async function startDemo() {
   try { demo = await (await fetch("/demo.json")).json(); } catch { return toast("Démo indisponible"); }
   me = demo.me; data = demo.point;
-  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; st.pick = null; st.validated = false; };
+  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; if (st.validated) { st.count--; st.month.done = st.month.done.filter((x) => x !== st.month.day); } st.pick = null; st.validated = false; };
   document.body.classList.remove("landing");
   document.body.classList.add("demo");
   const bar = document.createElement("div");
@@ -201,9 +201,9 @@ function demoApi(path, body) {
   if (path === "/quest" && body.action === "pick") return { ok: true };
   if (path === "/quest" && body.action === "session") {
     const st = g.stage, mine = demo.vestiaire.members.find((m) => m.me);
-    st.count++; st.validated = true; mine.stages++; demo.vestiaire.group.done++;
+    st.count++; st.validated = true; st.month.done.push(st.month.day); mine.stages++; demo.vestiaire.group.done++;
     demo.vestiaire.members.sort((a, b) => b.stages - a.stages);
-    const id = { 5: "etape-5", 10: "etape-10", 13: "sommet", 25: "etape-25", 50: "etape-50", 100: "etape-100" }[st.count];
+    const id = { 5: "etape-5", 10: "etape-10", 25: "etape-25", 50: "etape-50", 100: "etape-100" }[st.count];
     const b = g.badges.find((x) => x.id === id);
     if (b && !b.earned) { b.earned = today; g.newly = [b]; }
     return { ok: true };
@@ -358,6 +358,8 @@ function badge(level, label) {
   return `<span class="badge"><span class="ic" style="background:${s.color}">${s.icon}</span>${esc(label)}</span>`;
 }
 
+const partsList = (r) => `<ul class="parts">${r.parts.map((x) => `<li><span>${esc(x.label)}<br><span class="d">${esc(x.detail)}</span></span><span class="bar" style="width:90px"><i style="width:${x.score}%;background:${x.score >= 75 ? "var(--good)" : x.score >= 55 ? "var(--warning)" : "var(--critical)"}"></i></span><span class="d" style="text-align:right">${x.score}/100</span></li>`).join("")}</ul>`;
+
 async function renderDetail() {
   app.innerHTML = `<p class="loading">Je récupère tes données…</p>`;
   let d;
@@ -377,7 +379,7 @@ async function renderDetail() {
       <div>${badge(r.level, r.label)}
         <p class="sub" style="margin-top:8px">${esc(summaryLine(p))}</p>
       </div></div>
-    <ul class="parts">${r.parts.map((x) => `<li><span>${esc(x.label)}<br><span class="d">${esc(x.detail)}</span></span><span class="bar" style="width:90px"><i style="width:${x.score}%;background:${x.score >= 75 ? "var(--good)" : x.score >= 55 ? "var(--warning)" : "var(--critical)"}"></i></span><span class="d" style="text-align:right">${x.score}/100</span></li>`).join("")}</ul>
+    ${partsList(r)}
   </div>
   ${nightCard(d)}
   ${p.alerts.map((a) => `<div class="alert">${esc(a)}</div>`).join("")}
@@ -426,7 +428,7 @@ function nightCard(d) {
   const stages = n.deep != null ? `<div class="stages"><i style="flex:${n.deep};background:#104281" title="Profond"></i><i style="flex:${n.light || 0};background:#2a78d6" title="Léger"></i><i style="flex:${n.rem || 0};background:#86b6ef" title="Paradoxal"></i></div>
     <div class="row muted small"><span>■ Profond ${n.deep} %</span><span>■ Léger ${n.light ?? "–"} %</span><span>■ Paradoxal ${n.rem ?? "–"} %</span></div>` : "";
   return `<div class="card">${head}
-    ${!isToday ? `<div class="alert" style="margin:10px 0">Ta nuit dernière n'est pas encore remontée. Ouvre l'appli ${h.sleepSource === "COROS" || d.sources.coros ? "COROS" : "de ta montre"} pour synchroniser, puis actualise ↻. En attendant, voici la nuit du ${longDate(n.date)}.</div>` : ""}
+    ${!isToday ? `<div class="alert" style="margin:10px 0">Ta nuit dernière n'est pas encore remontée. Ouvre l'appli ${h.sleepSource === "COROS" || d.sources.coros ? "COROS" : "de ta montre"} pour synchroniser, puis touche « Actualiser » dans Stats. En attendant, voici la nuit du ${longDate(n.date)}.</div>` : ""}
     <div class="kpis" style="margin:10px 0 8px"><div class="kpi"><span>Durée</span><b>${esc(n.duration || "–")}</b></div><div class="kpi"><span>Score</span><b>${n.score ?? "–"}</b><small>${n.estimated ? "estimé" : "/100"}</small></div>
     ${h.hrv ? `<div class="kpi"><span>VFC</span><b>${h.hrv.value}</b><small>ms ${esc(h.hrv.evaluation || "")}</small></div>` : ""}${h.rhr ? `<div class="kpi"><span>FC repos</span><b>${h.rhr.today}</b><small>bpm</small></div>` : ""}</div>
     ${stages}${n.window ? `<p class="muted small">${esc(n.window)}</p>` : ""}</div>`;
@@ -459,10 +461,20 @@ async function renderDash() {
   let d;
   try { d = await loadPoint(); } catch (e) { app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if (view !== "dash") return; // l'utilisateur a changé d'onglet entre-temps
-  const p = d.point, db = p.dashboards, h = d.health;
+  const p = d.point, db = p.dashboards, h = d.health, g = d.game;
   const tsbTxt = p.load.tsb > 5 ? "frais" : p.load.tsb >= -10 ? "équilibré" : p.load.tsb >= -25 ? "en surcharge productive" : "très fatigué";
   app.innerHTML = `
-  <h1>Courbes détaillées</h1>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Stats</h1><button id="reload">Actualiser</button></div>
+  <nav class="jump" aria-label="Aller à">${[["s-forme", "Forme"], ["s-reg", "Régularité"], ["s-charge", "Charge"], ["s-vol", "Volume"], ["s-poids", "Poids"], ...(h.lastNight || h.hrvHistory?.length || h.rhrHistory?.length ? [["s-nuit", "Nuit"]] : []), ["s-seances", "Séances"]].map(([k, l]) => `<button data-j="${k}">${l}</button>`).join("")}</nav>
+  <div class="card" id="s-forme"><h2>Forme du jour</h2>
+    <div class="status"><div id="gauge"></div><div>${badge(p.readiness.level, p.readiness.label)}<p class="sub" style="margin-top:8px">${esc(summaryLine(p))}</p></div></div>
+    ${partsList(p.readiness)}</div>
+  <div class="card" id="s-reg"><h2>Régularité</h2><div class="kpis" style="margin-bottom:0">
+    ${[["Jours de suite", g.streaks.checkin, "ressenti rempli"], ["Étapes ce mois-ci", g.stage.month.done.length, `sur ${g.stage.month.day} jours`], ["Étapes au total", g.stage.count, "depuis le début"], ["Semaines régulières", g.streaks.regularWeeks, "3 séances ou plus"]].map(([l, v, t]) => `<div class="kpi"><span>${l}</span><b>${v}</b><small>${t}</small></div>`).join("")}</div>
+    <h3 style="margin-top:18px">Défi de la semaine</h3><p class="sub" style="margin:0">${nf(g.weekly.hours, 1)} h faites sur ${nf(g.weekly.target, 1)} h${g.weekly.done ? ", défi réussi." : g.weekly.daysLeft ? `, encore ${g.weekly.daysLeft} jour${g.weekly.daysLeft > 1 ? "s" : ""}.` : ", dernier jour."}</p>
+    <div class="xpbar"><i style="width:${Math.min(100, Math.round((g.weekly.hours / g.weekly.target) * 100))}%"></i></div></div>
+  <div class="card"><h2>Ma semaine</h2>${weekLine(p.week)}</div>
+  <h2 id="s-charge">Charge d'entraînement</h2>
   <div class="kpis">
     <div class="kpi"><span>Forme de fond (CTL)</span><b>${nf(p.load.ctl)}</b><small>moyenne 42 j</small></div>
     <div class="kpi"><span>Fatigue (ATL)</span><b>${nf(p.load.atl)}</b><small>moyenne 7 j</small></div>
@@ -470,16 +482,20 @@ async function renderDash() {
     <div class="kpi"><span>Ratio charge</span><b>${nf(p.load.ratio, 2)}</b><small>zone sûre 0,8 à 1,3</small></div>
   </div>
   <div class="card"><h2>Courbe de forme, 90 jours</h2><p class="muted">La fraîcheur du jour = forme de fond de la veille moins fatigue de la veille.</p><div id="c-pmc"></div></div>
-  <div class="card"><h2>Volume par semaine et par sport</h2><div id="c-vol"></div></div>
+  <div class="card" id="s-vol"><h2>Volume par semaine et par sport</h2><div id="c-vol"></div></div>
   <div class="card"><h2>Calendrier de charge, 5 semaines</h2><div id="c-heat"></div><p class="muted">Plus la case est claire, plus la journée a été chargée.</p></div>
-  <div class="card"><h2>Poids</h2><div id="c-weight"></div>${weightLine(p.weight.status)}</div>
+  <div class="card" id="s-poids"><h2>Poids</h2><div id="c-weight"></div>${weightLine(p.weight.status)}</div>
+  <div id="s-nuit"></div>${nightCard(d)}
   ${h.hrvHistory?.length ? `<div class="card"><h2>VFC de la nuit (COROS)</h2><div id="c-hrv"></div></div>` : ""}
   ${h.sleepHistory?.length ? `<div class="card"><h2>Score de sommeil (COROS)</h2><div id="c-sleep"></div></div>` : ""}
   ${h.rhrHistory?.length ? `<div class="card"><h2>FC de repos (COROS)</h2><div id="c-rhr"></div></div>` : ""}
   ${h.corosLoad?.length ? `<div class="card"><h2>Avis de charge COROS</h2>${h.corosLoad.slice(0, 3).map((l) => `<div class="conn"><span>${longDate(l.date)}</span><span>${esc(l.comment)} · ratio ${nf(l.ratio, 2)}</span></div>`).join("")}</div>` : ""}
-  <div class="card"><h2>Dernières séances</h2>${recentList(db.recent)}</div>
+  <div class="card" id="s-seances"><h2>Dernières séances</h2>${recentList(db.recent)}</div>
   ${d.sources.strava ? `<div class="powered">Données d'activité <b>Powered by Strava</b></div>` : ""}`;
 
+  gauge($("#gauge"), p.readiness.score, (STATUS[p.readiness.level] || STATUS.inconnu).color);
+  $("#reload").onclick = () => { if (!demo) data = null; go("dash"); };
+  for (const b of document.querySelectorAll("[data-j]")) b.onclick = () => $("#" + b.dataset.j).scrollIntoView({ behavior: "smooth" });
   lineChart($("#c-pmc"), {
     labels: db.pmc.map((x) => x.date),
     series: [

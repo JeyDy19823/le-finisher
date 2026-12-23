@@ -28,9 +28,9 @@ L'inscription tient en deux questions (prénom et sports, objectif) puis le choi
 
 ## Le jeu
 
-Trois onglets : Parcours, Cordée, Moi. Le code est dans `public/game.js`, le reste (point complet, courbes, objectif, réglages) s'ouvre depuis Moi.
+Quatre onglets : Parcours, Stats, Cordée, Moi. Le code est dans `public/game.js`, le reste (objectif, réglages) s'ouvre depuis Moi.
 
-- Parcours : une étape par jour où la séance est validée. Un jour de feu rouge, récupérer vaut aussi une étape. Un massif fait 13 étapes, puis le décor change. La séance du jour repérée par la montre attend la validation à la main ; une séance repérée un jour passé compte d'office.
+- Parcours : une étape par jour où la séance est validée. Un jour de feu rouge, récupérer vaut aussi une étape. Le parcours est le mois en cours : le numéro de l'étape est le jour du mois, le sommet le dernier jour. Un jour manqué reste vide. Le décor suit la saison (hiver dès le 1er décembre) et le temps varie d'un jour à l'autre. La séance du jour repérée par la montre attend la validation à la main ; une séance repérée un jour passé compte d'office.
 - Matin : trois questions (nuit, jambes, tête), le feu calculé par le moteur, puis le choix de la séance. Les jambes renseignent la fatigue et les courbatures.
 - Cordée : sur inscription volontaire. Pour respecter Strava, elle ne montre que du déclaratif (étapes validées à la main, série de ressentis), le prénom et la couleur. Objectif commun : 5 étapes par personne et par semaine. Un encouragement par personne et par jour.
 - Moi : forme des 14 derniers matins, écussons, couleur de dossard, niveau.

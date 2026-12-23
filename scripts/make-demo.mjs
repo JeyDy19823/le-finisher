@@ -41,16 +41,17 @@ delete checkins[today];
 const hrvHistory = [], sleepHistory = [], rhrHistory = [];
 for (let i = 6; i >= 0; i--) {
   const d = addDays(today, -i);
-  hrvHistory.push({ date: d, value: Math.round(56 + rnd() * 14), low: 45, high: 78, baseline: 61, evaluation: "Normal" });
+  hrvHistory.push({ date: d, value: Math.round(56 + rnd() * 14), low: 45, high: 78, baseline: 61, evaluation: "dans ta normale" });
   sleepHistory.push({ date: d, score: Math.round(72 + rnd() * 20), duration: `${7 + Math.round(rnd())}h ${Math.round(rnd() * 50)}min` });
 }
 for (let i = 13; i >= 0; i--) rhrHistory.push({ date: addDays(today, -i), bpm: Math.round(50 + rnd() * 4) });
 const health = {
   hrv: hrvHistory[hrvHistory.length - 1], hrvHistory,
   sleep: sleepHistory[sleepHistory.length - 1], sleepHistory,
-  recovery: { percent: 88, level: "Fresh" },
+  lastNight: { ...sleepHistory[sleepHistory.length - 1], deep: 21, light: 56, rem: 23 }, sleepSource: "COROS",
+  recovery: { percent: 88, level: "Frais" },
   rhr: { today: 51, avg: 52 }, rhrHistory: rhrHistory.reverse(),
-  corosLoad: [{ date: today, comment: "Optimized", shortTerm: 88, longTerm: 84, ratio: 1.05 }],
+  corosLoad: [{ date: today, comment: "Optimisé", shortTerm: 88, longTerm: 84, ratio: 1.05 }],
 };
 const point = dailyPoint({ profile, activities: acts, health, checkins, today });
 let game = null;

@@ -49,7 +49,7 @@ textarea { min-height: 70px; resize: vertical; }
 .scale { display: flex; gap: 6px; }
 .scale button { flex: 1; padding: 8px 0; }
 .scale button.on { background: var(--accent); border-color: var(--accent); color: var(--ink); }
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { position: relative; border: 0; background: none; border-radius: 0; font-weight: 600; color: var(--muted); height: 60px; }
 .tabs button[aria-current=true] { color: #fff; }
 .tabs button[aria-current=true]::before { content: ""; position: absolute; top: -1px; left: 28%; right: 28%; height: 3px; background: var(--accent); }
@@ -250,7 +250,7 @@ body.demo .hud { padding-top: 16px; }
 
 .form { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 16px; align-items: end; justify-content: start; width: 100%; border: 0; background: none; padding: 8px 0; text-align: left; } .form b { font: 700 108px/.8 var(--cond); color: var(--dawn); } .form span { color: var(--text-2); }
 .curve { display: block; width: 100%; height: 150px; margin-top: 16px; }
-body.tabview main > h2 { margin-top: 32px; }
+body.tabview main > h2:not([id]) { margin-top: 32px; }
 .patches { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px 10px; margin: 14px 0 16px; text-align: center; font-size: 14px; line-height: 1.25; } .patches svg { display: block; width: 86px; max-width: 100%; margin: 0 auto 6px; } .patches b { display: block; font-weight: 600; } .patches span { color: var(--muted); font-size: 13px; } .patches .off b { color: var(--muted); } svg.dim { opacity: .75; } svg.dim > :nth-child(n+2) { opacity: .3; }
 .bibs { display: flex; gap: 10px; } .bibs button { flex: 1; height: 54px; border: 3px solid transparent; border-radius: 3px; font: 700 24px var(--cond); color: var(--ink); } .bibs .on { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
 .xpbar { height: 10px; background: var(--surface-2); margin: 10px 0 6px; } .xpbar i { display: block; height: 100%; background: var(--dawn); }
@@ -263,5 +263,19 @@ body.tabview main > h2 { margin-top: 32px; }
 .steps li { border-radius: 8px; }
 body.map .installbar { bottom: auto; top: calc(96px + env(safe-area-inset-top)); }
 .demobar { height: 40px; align-items: center; background: var(--dawn); font-size: 14px; }
+/* Temps qu'il fait */
+#wx { position: absolute; inset: 0 0 38%; pointer-events: none; }
+.wx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.wx i { position: absolute; top: -20px; animation: tombe linear infinite; }
+.neige i { width: calc(9px * var(--s)); height: calc(9px * var(--s)); border-radius: 50%; background: #fff; }
+.averse i { width: 2px; height: calc(26px * var(--s)); background: rgba(255,255,255,.55); }
+.feuilles i { width: calc(14px * var(--s)); height: calc(9px * var(--s)); border-radius: 80% 0; background: #ffd08a; animation-name: feuille; } .feuilles i:nth-child(odd) { background: #b8452c; }
+.brume i { left: -30%; width: 160%; height: 90px; background: linear-gradient(transparent, rgba(255,255,255,.5), transparent); animation: brume 14s ease-in-out infinite alternate; } .brume i + i { animation-duration: 20s; animation-direction: alternate-reverse; }
+@keyframes tombe { to { transform: translate(-40px, 105vh); } }
+@keyframes feuille { to { transform: translate(-120px, 105vh) rotate(620deg); } }
+@keyframes brume { to { transform: translateX(16%); } }
+.jump { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 16px; padding: 0 16px; } .jump button { flex: none; min-height: 44px; font-weight: 600; font-size: 15px; } .jump::-webkit-scrollbar { display: none; }
+.card, [id^="s-"] { scroll-margin-top: calc(14px + env(safe-area-inset-top)); }
+@media (prefers-reduced-motion: reduce) { .averse, .feuilles { display: none; } .neige i { top: calc(100% * var(--s) - 45%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .brand img { border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }

@@ -1,6 +1,6 @@
 // Parcours, cordée, encouragements et couleur de dossard.
 import assert from "node:assert/strict";
-import { stageCount, updateGame } from "../netlify/functions/_lib/game.mjs";
+import { stageCount, monthStages, updateGame } from "../netlify/functions/_lib/game.mjs";
 import { dailyPoint, addDays } from "../netlify/functions/_lib/engine.mjs";
 const T = "2026-12-23";
 const days = { [addDays(T, -2)]: { done: ["session"] }, [addDays(T, -1)]: { done: ["checkin"] }, [T]: { done: ["session"], manual: {} } };
@@ -12,7 +12,12 @@ for (let i = 1; i <= 12; i++) old.days[addDays(T, -i)] = { done: ["checkin", "se
 old.days[T] = { manual: { session: true, declared: true } };
 const checkins = { [T]: { sleep: 5, fatigue: 1, soreness: 1 } };
 const g = updateGame({ game: old, point: dailyPoint({ profile, activities: [], health: {}, checkins, today: T }), acts: [], checkins, health: {}, profile, today: T });
-assert.equal(g.view.stage.count, 13); assert.ok(g.view.newly.some((b) => b.id === "sommet")); assert.equal(g.view.history.at(-1).level, "vert");
+assert.equal(g.view.stage.count, 13); assert.ok(!g.view.newly.some((b) => b.id === "sommet"));
+assert.deepEqual(g.view.stage.month, { day: 23, last: 31, done: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] });
+assert.deepEqual(monthStages({ "2028-02-28": { done: ["session"] }, "2028-01-31": { done: ["session"] } }, "2028-02-29"), { day: 29, last: 29, done: [28] }, "le mois repart de zéro");
+const end = updateGame({ game: { days: { "2026-11-30": { done: ["session"] } } }, point: dailyPoint({ profile, activities: [], health: {}, checkins, today: T }), acts: [], checkins, health: {}, profile, today: T });
+assert.ok(end.view.newly.some((b) => b.id === "sommet"), "dernier jour du mois validé");
+ assert.equal(g.view.history.at(-1).level, "vert");
 
 process.env.INVITE_CODE = "";
 const mem = new Map();

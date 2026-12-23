@@ -15,15 +15,26 @@ const cut = (t) => { const [a, ...b] = String(t).split(" : "); return b.length ?
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ---------- Décor ----------
-// Chaque massif a son heure de la journée : [ciel haut, ciel milieu, horizon, soleil, crête 1, crête 2, crête 3, sol]
-const SKIES = [
-  ["#f08a5d", "#ffc48a", "#ffe2b8", "#fff4dc", "#d9786a", "#96495f", "#6f3a59", "#5b2f52"],
-  ["#7fb7c9", "#bfe0dc", "#fdf0d0", "#fffaf0", "#8fb3b5", "#5f8590", "#47596f", "#3b3f5c"],
-  ["#d9698a", "#f3a07f", "#ffd9a0", "#ffe9b8", "#b8607f", "#7c4275", "#56305f", "#432850"],
-  ["#8d8fc9", "#c9b4de", "#f6dcd8", "#ffffff", "#8a7fb5", "#5f558f", "#453b6e", "#372c58"],
-];
+// Le décor suit la saison, et le temps change d'un jour à l'autre parmi ceux de la saison.
+// Couleurs : [ciel haut, ciel milieu, horizon, soleil, crête 1, crête 2, crête 3, sol]
+const SEASONS = {
+  hiver: { sky: ["#86a9cc", "#c3d6e9", "#f7e7e6", "#ffffff", "#c5d0e4", "#93a1c4", "#7580aa", "#555d8c"], weather: ["neige", "brume", "neige"], snow: true },
+  printemps: { sky: ["#7cc3d6", "#bfe3dc", "#fbf3d4", "#fffbe8", "#a7cfa0", "#6fab80", "#4c8570", "#365f58"], weather: ["soleil", "averse", "soleil"] },
+  ete: { sky: ["#f08a5d", "#ffc48a", "#ffe2b8", "#fff4dc", "#d9786a", "#96495f", "#6f3a59", "#5b2f52"], weather: ["soleil", "soleil", "soleil"] },
+  automne: { sky: ["#d98a5f", "#f0bd8a", "#f9e2bd", "#fff1d2", "#cf8450", "#9c543c", "#743f3f", "#532e3b"], weather: ["feuilles", "averse", "brume"] },
+};
+// Saisons météo : l'hiver commence le 1er décembre.
+const season = (iso) => SEASONS[["hiver", "printemps", "ete", "automne"][Math.floor((Number(iso.slice(5, 7)) % 12) / 3)]];
+const localIso = () => new Date().toLocaleDateString("fr-CA");
+function weather(kind) {
+  const n = { neige: 34, averse: 26, feuilles: 12 }[kind];
+  if (kind === "brume") return `<div class="wx brume"><i style="top:38%"></i><i style="top:52%"></i></div>`;
+  if (!n) return "";
+  return `<div class="wx ${kind}">${Array.from({ length: n }, (_, i) => { const r = (k) => ((i * k) % 97) / 97; return `<i style="left:${(r(37) * 100).toFixed(0)}%;--s:${(0.5 + r(53) * 0.8).toFixed(2)};animation-duration:${((kind === "averse" ? 0.7 : 6) * (1 + r(29) * 0.7)).toFixed(1)}s;animation-delay:-${(r(71) * 10).toFixed(1)}s"></i>`; }).join("")}</div>`;
+}
 let H = 600, seed = 1, base = 400, rise = 180; // base : hauteur du chemin, toujours au-dessus du bloc du bas
-const SIZE = 13, GAP = 132, PAD = 190, W = PAD * 2 + GAP * SIZE + 60;
+const GAP = 118, PAD = 190;
+let W = 4000;
 const X = (i) => PAD + i * GAP;
 const noise = (x, s) => Math.sin(x * 0.011 + s) * 22 + Math.sin(x * 0.027 + s * 2.3) * 11 + Math.sin(x * 0.071 + s * 5) * 4;
 const Y = (x) => base - (x / W) ** 1.25 * rise + noise(x, seed) * 0.85;
@@ -33,57 +44,67 @@ const peaks = (s, b, a) => (x) => {
   const r = (n) => { const v = Math.sin(n * 91.7 + s) * 4375.5; return v - Math.floor(v); };
   return b - a * (r(i) + (r(i + 1) - r(i)) * t) - Math.abs(Math.sin(x * 0.09)) * 5;
 };
-const runner = (c) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#fff" stroke-width="5"><circle cx="5" cy="-43" r="5" fill="#fff" stroke="none"/><path d="M1-34L-4-19" stroke="${c}" stroke-width="8"/><g class="a"><path d="M-4-18L5-11 3 0M-4-18L-9-8-19-8M1-33L10-26 16-30M1-33L-9-30-12-22"/></g><g class="b" opacity="0"><path d="M-4-18L0-9-5 0M-4-18L-3-9-12-5M1-33L6-24 12-24M1-33L-5-26-2-20"/></g></g>`;
+const runner = (c, ink = "#fff") => `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="${ink}" stroke-width="5"><circle cx="5" cy="-43" r="5" fill="${ink}" stroke="none"/><path d="M1-34L-4-19" stroke="${c}" stroke-width="8"/><g class="a"><path d="M-4-18L5-11 3 0M-4-18L-9-8-19-8M1-33L10-26 16-30M1-33L-9-30-12-22"/></g><g class="b" opacity="0"><path d="M-4-18L0-9-5 0M-4-18L-3-9-12-5M1-33L6-24 12-24M1-33L-5-26-2-20"/></g></g>`;
 function sky(p, id) {
   return `<svg width="100%" height="100%" viewBox="0 0 460 ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${p[0]}"/><stop offset=".45" stop-color="${p[1]}"/><stop offset=".7" stop-color="${p[2]}"/></linearGradient></defs><rect width="460" height="${H}" fill="url(#${id})"/><circle cx="330" cy="${H * 0.3}" r="46" fill="${p[3]}"/><g fill="#fff" opacity=".35"><path d="M0 ${H * 0.33}h150q10 5 0 10H0zM230 ${H * 0.27}h190q12 5 0 9H230zM60 ${H * 0.22}h120q9 4 0 8H60z"/></g></svg>`;
 }
-const layer = (w, d, f) => `<svg width="${w}" height="${H}" aria-hidden="true"><path d="${d}" fill="${f}"/></svg>`;
+function layer(w, f, fill, snow) {
+  let caps = "";
+  if (snow) for (let x = 0; x <= w; x += 12) caps += `${x ? "L" : "M"}${x} ${(f(x) + 7).toFixed(1)}`;
+  return `<svg width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, f)}" fill="${fill}"/>${snow ? `<path d="${caps}" fill="none" stroke="${snow}" stroke-width="16" stroke-linejoin="round"/>` : ""}</svg>`;
+}
 
 // Scène fixe pour la page d'accueil.
 export function poster(el) {
   H = 330; seed = 1; base = 218; rise = 99;
-  const p = SKIES[0], w = 760;
+  const S = season(localIso()), p = S.sky, w = 760;
+  W = 2156;
   let line = "";
   for (let x = 20; x <= 470; x += 6) line += `${line ? "L" : "M"}${x} ${Y(x + 380).toFixed(1)}`;
-  el.innerHTML = `${sky(p, "ps")}<svg class="over" width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, peaks(3, H * 0.55, H * 0.24))}" fill="${p[4]}"/><path d="${ridge(w, peaks(8, H * 0.64, H * 0.2))}" fill="${p[5]}"/><path d="${ridge(w, (x) => Y(x + 380), 6)}" fill="${p[7]}"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/><g transform="translate(200 ${Y(580) - 3}) scale(1.4)">${runner("#ff6a3d")}</g></svg>`;
+  el.innerHTML = `${sky(p, "ps")}${weather(S.weather[2])}<svg class="over" width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, peaks(3, H * 0.55, H * 0.24))}" fill="${p[4]}"/><path d="${ridge(w, peaks(8, H * 0.64, H * 0.2))}" fill="${p[5]}"/><path d="${ridge(w, (x) => Y(x + 380), 6)}" fill="${p[7]}"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/><g transform="translate(200 ${Y(580) - 3}) scale(1.4)">${runner("#ff6a3d", S.snow ? "#1d1429" : "#fff")}</g></svg>`;
 }
 
 // ---------- Parcours ----------
-let shown = null; // étape affichée, pour animer le passage à la suivante
-const split = (count) => { const m = count ? Math.floor((count - 1) / SIZE) : 0; return { massif: m, pos: count - m * SIZE }; };
-function world(count) {
+let shown = null; // jour où se trouve le coureur, pour animer le passage au suivant
+const where = (st) => (st.validated ? st.month.day : st.month.day - 1);
+function world(pos) {
   const box = $("#map");
   if (!box) return;
-  const st = D.data().game.stage, { massif, pos } = split(count), p = SKIES[massif % 4], c = color(), first = massif * SIZE;
-  H = box.clientHeight || 600; seed = 1 + massif * 1.7;
+  const st = D.data().game.stage, { day, last, done } = st.month, iso = D.data().point.today, S = season(iso), p = S.sky, c = color(), month = Number(iso.slice(5, 7));
+  H = box.clientHeight || 600; seed = 1 + month * 1.7; W = PAD * 2 + GAP * last + 60;
   base = Math.max(H * 0.42, Math.min(H * 0.66, H - 285)); rise = Math.max(20, Math.min(H * 0.3, base - 240));
   const w1 = W * 0.18 + 900, w2 = W * 0.38 + 900;
   $("#sky").innerHTML = sky(p, "gs");
-  $("#l1").innerHTML = layer(w1, ridge(w1, peaks(3 + massif, base - H * 0.12, H * 0.2)), p[4]);
-  $("#l2").innerHTML = layer(w2, ridge(w2, peaks(8 + massif, base - H * 0.05, H * 0.19)), p[5]);
-  const trace = (to) => { let d = ""; for (let x = X(0); x <= to; x += 6) d += `${d ? "L" : "M"}${x} ${Y(x).toFixed(1)}`; return d; };
-  const pines = Array.from({ length: 70 }, (_, i) => { const x = (i * 137.5) % W, y = Y(x) + 34 + (i * 53) % 70, h = 16 + (i * 7) % 16; return `<path d="M${x} ${y - h}l${h * 0.32} ${h}h-${h * 0.64}z"/>`; }).join("");
-  const marks = Array.from({ length: SIZE + 1 }, (_, i) => {
-    const x = X(i), y = Y(x), n = first + i, here = i === pos;
-    if (i === SIZE) return `<path d="M${x - 34} ${y}V${y - 84}h68V${y}" fill="none" stroke="#fff" stroke-width="5"/><path d="M${x - 38} ${y - 92}h76v24h-76z" fill="#ff6a3d"/><text x="${x}" y="${y - 74}" text-anchor="middle" ${FONT} font-size="18" fill="#1d1429">Sommet</text>`;
-    const flag = st.badgesAt.includes(n) && !here ? `<path d="M${x} ${y}V${y - 46}" stroke="#fff" stroke-width="2"/><path d="M${x} ${y - 46}h20l-5 7 5 7h-20z" fill="${i < pos ? "#fff" : "#ff6a3d"}"/>` : "";
-    return `${flag}${here ? `<circle class="ring" cx="${x}" cy="${y}" r="13" fill="none" stroke="#fff" stroke-width="3"/>` : ""}<circle cx="${x}" cy="${y}" r="${here ? 8 : 6}" fill="${i <= pos ? c : "#1d1429"}" stroke="#fff" stroke-width="2.5"/><text x="${x}" y="${y + 27}" text-anchor="middle" ${FONT} font-size="17" fill="#fff" opacity="${here ? 1 : 0.75}">${n || "Départ"}</text>`;
+  $("#wx").innerHTML = weather(S.weather[day % 3]);
+  $("#l1").innerHTML = layer(w1, peaks(3 + month, base - H * 0.12, H * 0.2), p[4], S.snow && "#f4f7fc");
+  $("#l2").innerHTML = layer(w2, peaks(8 + month, base - H * 0.05, H * 0.19), p[5], S.snow && "#dfe6f3");
+  const trace = (from, to) => { let d = ""; for (let x = from; x <= to; x += 6) d += `${d ? "L" : "M"}${x} ${Y(x).toFixed(1)}`; return d; };
+  const pines = Array.from({ length: 130 }, (_, i) => { const x = (i * 137.5) % W, y = Y(x) + 34 + (i * 53) % 70, h = 16 + (i * 7) % 16; return `M${x} ${y - h}l${h * 0.32} ${h}h-${h * 0.64}z`; }).join("");
+  // Le drapeau orange annonce le jour où tombera le prochain écusson si tu ne sautes pas d'étape.
+  const next = st.badgesAt.find((n) => n > st.count), flag = next ? day + next - st.count - (st.validated ? 0 : 1) : 0;
+  const marks = Array.from({ length: last + 1 }, (_, i) => {
+    const x = X(i), y = Y(x), here = i === pos, ok = done.includes(i) || i === 0, past = i < day || (i === day && st.validated);
+    const num = `<text x="${x}" y="${y + 28}" text-anchor="middle" ${FONT} font-size="18" fill="#fff" opacity="${here || i === day ? 1 : 0.8}">${i || "Départ"}</text>`;
+    const arch = i === last ? `<path d="M${x - 34} ${y}V${y - 84}h68V${y}" fill="none" stroke="#fff" stroke-width="5"/><path d="M${x - 38} ${y - 92}h76v24h-76z" fill="#ff6a3d"/><text x="${x}" y="${y - 74}" text-anchor="middle" ${FONT} font-size="18" fill="#1d1429">Sommet</text>` : "";
+    const f = i === flag && !arch ? `<path d="M${x} ${y}V${y - 46}" stroke="#fff" stroke-width="2"/><path d="M${x} ${y - 46}h20l-5 7 5 7h-20z" fill="#ff6a3d"/>` : "";
+    return `${arch}${f}${i === day && !st.validated ? `<circle class="ring" cx="${x}" cy="${y}" r="13" fill="none" stroke="#fff" stroke-width="3"/>` : ""}<circle cx="${x}" cy="${y}" r="${here || i === day ? 8 : 6}" fill="${ok ? c : "#1d1429"}" stroke="${past && !ok ? "#a99bb6" : "#fff"}" stroke-width="2.5"/>${num}`;
   }).join("");
-  $("#track").innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Étape ${count}, ${SIZE - pos} avant le sommet"><defs><linearGradient id="gm" x2="0" y2="1"><stop stop-color="${p[7]}"/><stop offset=".75" stop-color="#1d1429"/></linearGradient></defs>
-    <path d="${ridge(W, (x) => Y(x) - 26 + noise(x, 4) * 0.5)}" fill="${p[6]}"/><path d="${ridge(W, Y, 6)}" fill="url(#gm)"/><g fill="#1d1429" opacity=".45">${pines}</g>
-    <path d="${trace(X(SIZE))}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round"/><path d="${trace(X(pos))}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${marks}
-    <g id="man" transform="translate(${X(pos)} ${Y(X(pos)) - 10}) scale(1.25)">${runner(c)}</g></svg>`;
-  $("#stage").textContent = count ? `Étape ${count}` : "Au départ";
-  $("#where").textContent = pos === SIZE ? "Au sommet" : `${SIZE - pos} avant le sommet${massif ? `, massif ${massif + 1}` : ""}`;
+  $("#track").innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Étape ${day} sur ${last}, ${done.length} validées ce mois-ci"><defs><linearGradient id="gm" x2="0" y2="1"><stop stop-color="${p[7]}"/><stop offset=".75" stop-color="#1d1429"/></linearGradient></defs>
+    <path d="${ridge(W, (x) => Y(x) - 26 + noise(x, 4) * 0.5)}" fill="${p[6]}"/><path d="${ridge(W, Y, 6)}" fill="url(#gm)"/>${S.snow ? `<path d="${trace(0, W)}" fill="none" stroke="#fff" stroke-width="9" opacity=".9" transform="translate(0 5)"/>` : ""}<path d="${pines}" fill="#1d1429" opacity=".45"/>
+    <path d="${trace(X(0), X(last))}" fill="none" stroke="${S.snow ? "#1d1429" : "#fff"}" stroke-opacity=".5" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round"/><path d="${trace(X(0), X(pos))}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${marks}
+    <g id="man" transform="translate(${X(pos)} ${Y(X(pos)) - 10}) scale(1.25)">${runner(c, S.snow ? "#1d1429" : "#fff")}</g></svg>`;
+  $("#stage").textContent = `Étape ${day}`;
+  $("#where").textContent = `${new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { month: "long" })}, ${day === last ? "jour du sommet" : `${last - day} avant le sommet`}`;
+  $("#kept").textContent = done.length; $("#keptL").textContent = `validée${done.length > 1 ? "s" : ""}`;
   parallax();
 }
 const parallax = () => { const x = $("#track").scrollLeft; $("#l1").style.transform = `translateX(${-x * 0.18}px)`; $("#l2").style.transform = `translateX(${-x * 0.38}px)`; };
 const look = (x) => { const t = $("#track"); t.scrollLeft = x - t.clientWidth * 0.42; };
 
 export async function renderMap() {
-  D.app.innerHTML = `<section id="map" aria-label="Ton parcours"><div class="sky" id="sky"></div><div class="lay" id="l1"></div><div class="lay" id="l2"></div><div id="track" tabindex="0" aria-label="Profil du parcours, à faire défiler"></div>
-    <div class="hud"><div><b id="stage"></b><span id="where"></span></div><div><b id="streak"></b><span id="days"></span></div></div><div class="dock" id="dock"><h2>Un instant</h2><p>Je récupère ta nuit et tes séances.</p></div></section>`;
-  H = $("#map").clientHeight; $("#sky").innerHTML = sky(SKIES[0], "gs");
+  D.app.innerHTML = `<section id="map" aria-label="Ton parcours"><div class="sky" id="sky"></div><div class="lay" id="l1"></div><div class="lay" id="l2"></div><div id="track" tabindex="0" aria-label="Profil du mois, à faire défiler"></div><div id="wx"></div>
+    <div class="hud"><div><b id="stage"></b><span id="where"></span></div><div><b id="kept"></b><span id="keptL"></span></div></div><div class="dock" id="dock"><h2>Un instant</h2><p>Je récupère ta nuit et tes séances.</p></div></section>`;
+  H = $("#map").clientHeight; $("#sky").innerHTML = sky(season(localIso()).sky, "gs");
   let d;
   try { d = await D.load(); } catch (e) {
     if ($("#dock")) { $("#dock").innerHTML = `<h2>Pas de réseau ?</h2><p>${D.esc(e.message)}</p><button class="cta" id="again">Réessayer</button>`; $("#again").onclick = renderMap; }
@@ -91,13 +112,11 @@ export async function renderMap() {
   }
   if (!$("#map")) return; // on a changé d'onglet entre-temps
   $("#track").onscroll = parallax;
-  const n = d.game.streaks.checkin;
-  $("#streak").textContent = n; $("#days").textContent = n > 1 ? "jours de suite" : "jour de suite";
-  shown = d.game.stage.count;
-  world(shown); look(X(split(shown).pos)); dock();
+  shown = where(d.game.stage);
+  world(shown); look(X(shown)); dock();
   wins();
 }
-export const resize = () => { if ($("#map") && D.data() && shown != null) { world(shown); look(X(split(shown).pos)); } };
+export const resize = () => { if ($("#map") && D.data() && shown != null) { world(shown); look(X(shown)); } };
 
 const sessions = (p) => [...p.proposals, ...(p.readiness.level === "rouge" ? [{ category: "rest", variant: "rouge", title: "Repos : vraie coupure", duration: 0, detail: "Une nuit longue et un vrai repas. Rien d'autre." }] : [])];
 const mins = (n) => (!n ? "Journée" : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${String(n % 60).padStart(2, "0")}` : ""}`);
@@ -107,10 +126,10 @@ function dock() {
   const more = `<button class="link" id="more">Mon point complet</button>`;
   if (st.validated) {
     const next = st.badgesAt.find((n) => n > st.count);
-    el.innerHTML = `<h2>Étape ${st.count} validée</h2><p>${next ? `Prochain écusson à l'étape ${next}.` : "Tu as tous les écussons d'étape."} À demain matin.</p>${D.demo() ? `<button class="cta" id="replay">Rejouer une journée (démo)</button>` : ""}${more}`;
+    el.innerHTML = `<h2>Étape ${st.month.day} validée</h2><p>${next ? `Prochain écusson dans ${next - st.count} étape${next - st.count > 1 ? "s" : ""}.` : "Tu as tous les écussons d'étape."} ${st.month.day === st.month.last ? "Demain, nouveau mois, nouvelle montagne." : "À demain matin."}</p>${D.demo() ? `<button class="cta" id="replay">Rejouer une journée (démo)</button>` : ""}${more}`;
     $("#replay")?.addEventListener("click", () => { D.demo().replay(); renderMap(); });
   } else if (!asked) {
-    el.innerHTML = `<h2>Prêt pour l'étape ${st.count + 1} ?</h2><p>Trois réponses, et tu sais quoi faire aujourd'hui.</p><button class="cta" id="start">Donner le départ</button>${more}`;
+    el.innerHTML = `<h2>Prêt pour l'étape ${st.month.day} ?</h2><p>Trois réponses, et tu sais quoi faire aujourd'hui.</p><button class="cta" id="start">Donner le départ</button>${more}`;
     $("#start").onclick = () => ask(0, []);
   } else if (!st.pick && !st.detected) {
     el.innerHTML = `<h2>${p.readiness.score == null ? "Choisis ta séance" : `${LABEL[p.readiness.level]}, ${p.readiness.score} sur 100`}</h2><p>Il te reste à choisir ta séance du jour.</p><button class="cta" id="pick">Voir mes séances</button>${more}`;
@@ -221,20 +240,17 @@ async function validate(b) {
   navigator.vibrate?.(40);
   const from = shown, next = D.fresh().catch((e) => { D.toast(e.message); return null; });
   $("#dock").hidden = true;
-  // Au sommet, l'étape suivante ouvre un nouveau massif : on repart du bas.
-  const a = split(from).pos === SIZE ? 0 : split(from).pos;
-  if (!a && from) { D.data().game.stage.count = from + 1; world(from + 1); look(X(0)); }
   const man = $("#man");
   man.classList.add("run"); man.querySelector(".b").removeAttribute("opacity");
   await new Promise((ok) => {
-    const t0 = performance.now(), x0 = X(a), x1 = X(a + 1);
+    const t0 = performance.now(), x0 = X(from), x1 = X(from + 1);
     const step = (t) => { if (!man.isConnected) return ok(); const k = calm ? 1 : Math.min(1, Math.max(0, (t - t0) / 1700)), x = x0 + (x1 - x0) * k; man.setAttribute("transform", `translate(${x} ${Y(x) - 10}) scale(1.25)`); look(x); k < 1 ? requestAnimationFrame(step) : ok(); };
     requestAnimationFrame(step);
   });
   const d = await next;
   if (!$("#map")) return;
   if (!d) return renderMap();
-  shown = d.game.stage.count; world(shown); look(X(split(shown).pos)); $("#dock").hidden = false; dock(); wins();
+  shown = where(d.game.stage); world(shown); look(X(shown)); $("#dock").hidden = false; dock(); wins();
 }
 
 // ---------- Écussons ----------
@@ -320,7 +336,7 @@ export async function renderMe() {
     <h2>Écussons, ${earned} sur ${badges.length}</h2><div class="patches">${badges.map((b, i) => `<div class="${b.earned ? "" : "off"}" ${i > 8 ? "hidden" : ""}>${patch(b.id, !!b.earned)}<b>${D.esc(b.name)}</b><span>${b.earned ? new Date(b.earned + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : D.esc(b.desc)}</span></div>`).join("")}</div><button id="allB" style="width:100%">Voir tous les écussons</button>
     <h2>Couleur de dossard</h2><div class="bibs">${Object.entries(BIBS).map(([c, n]) => `<button data-c="${c}" class="${color() === c ? "on" : ""}" style="background:${c}" aria-label="${n}" aria-pressed="${color() === c}">${g.stage.count}</button>`).join("")}</div>
     <h2>Niveau ${g.level.index}, ${D.esc(g.level.name)}</h2><div class="xpbar"><i style="width:${g.level.progress}%"></i></div><p class="muted">${g.level.next ? `Encore ${g.level.toNext.toLocaleString("fr-FR")} points pour passer ${D.esc(g.level.next)}.` : "Dernier niveau atteint."}</p>
-    <div class="menu">${[["dash", "Courbes détaillées"], ["goal", "Mon objectif"], ["settings", "Montre et réglages"]].map(([k, l]) => `<button data-go="${k}">${l}</button>`).join("")}</div>`;
+    <div class="menu">${[["goal", "Mon objectif"], ["settings", "Montre et réglages"]].map(([k, l]) => `<button data-go="${k}">${l}</button>`).join("")}</div>`;
   $("#toDetail").onclick = () => D.go(r.score == null ? "today" : "detail");
   $("#allB").onclick = (e) => { all(".patches [hidden]", (n) => (n.hidden = false)); e.target.remove(); };
   all("[data-go]", (b) => (b.onclick = () => D.go(b.dataset.go)));

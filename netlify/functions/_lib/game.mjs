@@ -43,7 +43,7 @@ export const BADGES = [
   { id: "moins-3", icon: "📉", name: "Ça fond", desc: "3 kg de moins que ta première pesée" },
   { id: "etape-5", icon: "", name: "Cinq étapes", desc: "Valider 5 étapes" },
   { id: "etape-10", icon: "", name: "Dix étapes", desc: "Valider 10 étapes" },
-  { id: "sommet", icon: "", name: "Premier sommet", desc: "Arriver en haut de ton premier massif" },
+  { id: "sommet", icon: "", name: "Premier sommet", desc: "Valider le dernier jour d'un mois" },
   { id: "etape-25", icon: "", name: "Mur des 25", desc: "Valider 25 étapes" },
   { id: "etape-50", icon: "", name: "Cinquante étapes", desc: "Valider 50 étapes" },
   { id: "etape-100", icon: "", name: "Cent étapes", desc: "Valider 100 étapes" },
@@ -53,10 +53,13 @@ export const BADGES = [
 
 // Parcours : une étape par jour où la séance (ou la récupération un jour de feu rouge) est validée.
 // La séance du jour repérée par la montre attend la validation à la main avant de faire avancer.
-export const MASSIF = 13;
-export const STAGE_BADGES = { 5: "etape-5", 10: "etape-10", 13: "sommet", 25: "etape-25", 50: "etape-50", 100: "etape-100" };
-export function stageCount(days, today) {
-  return Object.entries(days || {}).filter(([d, x]) => (d === today ? x.manual?.session : d < today && ((x.done || []).includes("session") || x.manual?.session))).length;
+export const STAGE_BADGES = { 5: "etape-5", 10: "etape-10", 25: "etape-25", 50: "etape-50", 100: "etape-100" };
+const stageDays = (days, today) => Object.entries(days || {}).filter(([d, x]) => (d === today ? x.manual?.session : d < today && ((x.done || []).includes("session") || x.manual?.session))).map(([d]) => d);
+export const stageCount = (days, today) => stageDays(days, today).length;
+const lastOfMonth = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).getUTCDate();
+// Le parcours, c'est le mois en cours : l'étape 23 est le 23 du mois, le sommet le dernier jour.
+export function monthStages(days, today) {
+  return { day: Number(today.slice(8)), last: lastOfMonth(today), done: stageDays(days, today).filter((d) => d.slice(0, 7) === today.slice(0, 7)).map((d) => Number(d.slice(8))).sort((a, b) => a - b) };
 }
 
 export function levelFor(xp) {
@@ -161,6 +164,7 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
   const curW = point.weight.status ? point.weight.status.current : weights.length ? Number(weights[weights.length - 1][1].weight) : null;
   const tests = {
     ...Object.fromEntries(Object.entries(STAGE_BADGES).map(([n, id]) => [id, count >= Number(n)])),
+    sommet: stageDays(game.days, today).some((d) => Number(d.slice(8)) === lastOfMonth(d)),
     "premier-pas": Object.keys(checkins).length > 0,
     "serie-7": streaks.checkin >= 7,
     "serie-30": streaks.checkin >= 30,
@@ -201,7 +205,7 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
       perfectToday: day.done.length >= 3,
       declared: !!manual.declared,
       stage: {
-        count, size: MASSIF, badgesAt: Object.keys(STAGE_BADGES).map(Number),
+        count, month: monthStages(game.days, today), badgesAt: Object.keys(STAGE_BADGES).map(Number),
         validated: !!manual.session, detected: day.done.includes("session") && !manual.session, pick: day.pick || null,
       },
       history: Object.entries(game.days).filter(([d, x]) => d <= today && x.score != null).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14).map(([date, x]) => ({ date, score: x.score, level: x.level })),
