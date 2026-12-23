@@ -41,8 +41,23 @@ export const BADGES = [
   { id: "regulier", icon: "🧱", name: "Régulier", desc: "4 semaines d'affilée avec 3 séances ou plus" },
   { id: "moins-1", icon: "⚖️", name: "Premier kilo", desc: "1 kg de moins que ta première pesée" },
   { id: "moins-3", icon: "📉", name: "Ça fond", desc: "3 kg de moins que ta première pesée" },
+  { id: "etape-5", icon: "", name: "Cinq étapes", desc: "Valider 5 étapes" },
+  { id: "etape-10", icon: "", name: "Dix étapes", desc: "Valider 10 étapes" },
+  { id: "sommet", icon: "", name: "Premier sommet", desc: "Arriver en haut de ton premier massif" },
+  { id: "etape-25", icon: "", name: "Mur des 25", desc: "Valider 25 étapes" },
+  { id: "etape-50", icon: "", name: "Cinquante étapes", desc: "Valider 50 étapes" },
+  { id: "etape-100", icon: "", name: "Cent étapes", desc: "Valider 100 étapes" },
+  { id: "cordee", icon: "", name: "Encordés", desc: "Réussir l'objectif commun de la semaine" },
   { id: "cible", icon: "🎯", name: "Dans la cible", desc: "Atteindre ton poids visé" },
 ];
+
+// Parcours : une étape par jour où la séance (ou la récupération un jour de feu rouge) est validée.
+// La séance du jour repérée par la montre attend la validation à la main avant de faire avancer.
+export const MASSIF = 13;
+export const STAGE_BADGES = { 5: "etape-5", 10: "etape-10", 13: "sommet", 25: "etape-25", 50: "etape-50", 100: "etape-100" };
+export function stageCount(days, today) {
+  return Object.entries(days || {}).filter(([d, x]) => (d === today ? x.manual?.session : d < today && ((x.done || []).includes("session") || x.manual?.session))).length;
+}
 
 export function levelFor(xp) {
   let i = 0;
@@ -117,6 +132,7 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
   const prevDone = day.done || [];
   day.done = [...new Set([...prevDone, ...done])]; // une quête validée le reste
   day.red = point.readiness.level === "rouge" || !!day.red;
+  if (point.readiness.score != null) { day.score = point.readiness.score; day.level = point.readiness.level; }
   game.days[today] = day;
   quests.forEach((x) => { if (day.done.includes(x.id)) x.done = true; });
 
@@ -136,12 +152,15 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
     regularWeeks: regularWeeks(acts, today),
   };
 
+  const count = stageCount(game.days, today);
+
   // Badges (une fois gagné, un badge reste acquis).
   const recent = (n) => acts.filter((a) => daysBetween(a.date, today) >= 0 && daysBetween(a.date, today) < n);
   const weights = Object.entries(checkins).filter(([, c]) => c.weight).sort(([a], [b]) => (a < b ? -1 : 1));
   const firstW = weights.length ? Number(weights[0][1].weight) : null;
   const curW = point.weight.status ? point.weight.status.current : weights.length ? Number(weights[weights.length - 1][1].weight) : null;
   const tests = {
+    ...Object.fromEntries(Object.entries(STAGE_BADGES).map(([n, id]) => [id, count >= Number(n)])),
     "premier-pas": Object.keys(checkins).length > 0,
     "serie-7": streaks.checkin >= 7,
     "serie-30": streaks.checkin >= 30,
@@ -181,10 +200,15 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
       quests,
       perfectToday: day.done.length >= 3,
       declared: !!manual.declared,
+      stage: {
+        count, size: MASSIF, badgesAt: Object.keys(STAGE_BADGES).map(Number),
+        validated: !!manual.session, detected: day.done.includes("session") && !manual.session, pick: day.pick || null,
+      },
+      history: Object.entries(game.days).filter(([d, x]) => d <= today && x.score != null).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14).map(([date, x]) => ({ date, score: x.score, level: x.level })),
       weekly,
       streaks,
       badges: BADGES.map((b) => ({ ...b, earned: game.badges[b.id] || null })),
-      newly: newly.map((b) => ({ id: b.id, icon: b.icon, name: b.name })),
+      newly: newly.map((b) => ({ id: b.id, icon: b.icon, name: b.name, desc: b.desc })),
       xpGained: Math.max(0, xp - prevXp),
       levelUp: levelFor(xp).index > levelFor(prevXp).index && !!prev,
     },
@@ -194,8 +218,8 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
 // Points du vestiaire de la semaine : uniquement du déclaratif.
 export function vestiairePoints(user, today) {
   const wk = monday(today);
-  let pts = 0;
+  let pts = 0, stages = 0;
   for (const [date, c] of Object.entries(user.checkins || {})) if (date >= wk && date <= today && Object.keys(c).length) pts += 10;
-  for (const [date, d] of Object.entries(user.game?.days || {})) if (date >= wk && date <= today && d.manual?.declared) pts += 20;
-  return { points: pts, streak: checkinStreak(user.checkins || {}, today) };
+  for (const [date, d] of Object.entries(user.game?.days || {})) if (date >= wk && date <= today && d.manual?.declared) { pts += 20; stages++; }
+  return { points: pts, stages, streak: checkinStreak(user.checkins || {}, today) };
 }

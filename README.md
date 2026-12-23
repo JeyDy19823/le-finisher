@@ -26,13 +26,14 @@ L'inscription tient en deux questions (prénom et sports, objectif) puis le choi
 - iPhone : l'icône de l'écran d'accueil ne partage pas la session de Safari. À l'ouverture de la fenêtre d'installation, `/api/install-token` crée un jeton à usage unique (24 h, stocké haché) placé dans l'adresse de départ de l'icône (`/api/manifest?k=…`). La première ouverture l'échange contre une session (`/api/install-claim`), uniquement en mode appli installée.
 - Les gestes affichés dépendent du navigateur (Safari 26 et plus, Safari plus ancien, Chrome iPhone, Android, navigateur d'Instagram).
 
-## Gamification
+## Le jeu
 
-- Quêtes du jour : remplir son ressenti (+20 XP), faire une des séances proposées ou respecter le feu rouge (+40), une quête bonus qui tourne (pesée, sommeil de 7 h, note) (+15), et +15 pour une journée parfaite.
-- Défi de la semaine : 80 % de ses heures dispo (+100 XP).
-- 8 niveaux, de « Licence en poche » à « Légende », et 20 badges (Triathlète, Centurion, Lève-tôt, Le sage, Premier kilo…), +50 XP chacun.
-- Séries : jours de ressenti d'affilée, journées parfaites, semaines régulières.
-- Le vestiaire : classement de la semaine entre potes, sur inscription volontaire. Pour respecter Strava, il ne compte que du déclaratif (ressenti rempli 10 pts, séance déclarée 20 pts) et n'affiche que le prénom.
+Trois onglets : Parcours, Cordée, Moi. Le code est dans `public/game.js`, le reste (point complet, courbes, objectif, réglages) s'ouvre depuis Moi.
+
+- Parcours : une étape par jour où la séance est validée. Un jour de feu rouge, récupérer vaut aussi une étape. Un massif fait 13 étapes, puis le décor change. La séance du jour repérée par la montre attend la validation à la main ; une séance repérée un jour passé compte d'office.
+- Matin : trois questions (nuit, jambes, tête), le feu calculé par le moteur, puis le choix de la séance. Les jambes renseignent la fatigue et les courbatures.
+- Cordée : sur inscription volontaire. Pour respecter Strava, elle ne montre que du déclaratif (étapes validées à la main, série de ressentis), le prénom et la couleur. Objectif commun : 5 étapes par personne et par semaine. Un encouragement par personne et par jour.
+- Moi : forme des 14 derniers matins, écussons, couleur de dossard, niveau.
 
 ## Connexions par utilisateur
 

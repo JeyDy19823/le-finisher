@@ -5,8 +5,8 @@
   "description": "Ton point de forme quotidien à partir de Strava et COROS",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#121211",
-  "theme_color": "#121211",
+  "background_color": "#1d1429",
+  "theme_color": "#1d1429",
   "lang": "fr",
   "icons": [
     {

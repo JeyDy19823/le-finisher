@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Le Finisher</title>
-  <meta name="theme-color" content="#121211">
+  <meta name="theme-color" content="#1d1429">
   <meta name="description" content="Ton point de forme quotidien à partir de Strava et COROS.">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -15,19 +15,17 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="logo"></span>Le Finisher</div>
-    <button class="icon-btn" id="refresh" title="Actualiser" aria-label="Actualiser" hidden>↻</button>
+    <button class="icon-btn" id="back" hidden>Retour</button>
+    <div class="brand"><img src="/icons/icon.svg" width="26" height="26" alt="">Le Finisher</div>
+    <button class="icon-btn" id="refresh" hidden>Actualiser</button>
   </header>
   <main id="app"><p class="loading">Chargement…</p></main>
   <nav class="tabs" id="tabs" hidden>
-    <button data-view="today" class="on"><span>●</span>Aujourd'hui</button>
-    <button data-view="dash"><span>▤</span>Tableaux</button>
-    <button data-view="game"><span>🏆</span>Défis</button>
-    <button data-view="goal"><span>◎</span>Objectif</button>
-    <button data-view="settings"><span>⚙</span>Réglages</button>
+    <button data-view="today">Parcours</button>
+    <button data-view="game">Cordée</button>
+    <button data-view="me">Moi</button>
   </nav>
   <div class="toast" id="toast" role="status"></div>
-  <div class="celebrate" id="celebrate" hidden></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

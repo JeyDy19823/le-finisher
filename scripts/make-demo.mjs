@@ -15,7 +15,7 @@ const profile = {
 };
 const plan = { 1: ["swim", 55, 0], 2: ["run", 50, 0], 3: ["bike", 75, 0], 4: ["hybrid", 55, 0], 5: ["swim", 45, 0], 6: ["bike", 180, 1], 0: ["run", 95, 1] };
 const acts = [];
-for (let i = 120; i >= 0; i--) {
+for (let i = 120; i >= 1; i--) { // rien aujourd'hui : la journée reste à jouer
   const d = addDays(today, -i);
   const dow = new Date(d + "T12:00:00").getDay();
   if (i % 7 === 3 || rnd() < 0.08) continue; // jours de repos
@@ -34,10 +34,10 @@ for (let i = 120; i >= 0; i--) {
 }
 const checkins = {};
 for (let i = 40; i >= 0; i--) {
-  if (rnd() < 0.12 && i > 0) continue;
+  if (rnd() < 0.12 && i > 12) continue;
   checkins[addDays(today, -i)] = { weight: +(82.6 - (40 - i) * 0.07 + (rnd() - 0.5) * 0.6).toFixed(1), sleep: 3 + Math.round(rnd() * 2), fatigue: 1 + Math.round(rnd() * 2) };
 }
-checkins[today].note = "Bonnes jambes ce matin";
+delete checkins[today];
 const hrvHistory = [], sleepHistory = [], rhrHistory = [];
 for (let i = 6; i >= 0; i--) {
   const d = addDays(today, -i);
@@ -57,18 +57,28 @@ let game = null;
 for (let i = 30; i >= 1; i--) { // historique de jeu crédible
   const d = addDays(today, -i);
   game = game || { days: {}, badges: {}, weeks: {} };
-  game.days[d] = { done: rnd() < 0.7 ? ["checkin", "session", "bonus"] : ["checkin", "session"], manual: { declared: rnd() < 0.6 } };
+  game.days[d] = { done: rnd() < 0.7 ? ["checkin", "session", "bonus"] : ["checkin", "session"], manual: { declared: rnd() < 0.6 }, score: Math.round(58 + rnd() * 28) };
 }
 const g = updateGame({ game, point, acts, checkins, health, profile, today });
 g.view.xpGained = 0; g.view.newly = []; g.view.levelUp = false;
+// Les trois issues possibles du matin, calculées par le vrai moteur.
+const bad = { ...health, hrv: { ...health.hrv, value: 38 }, sleep: { score: 41, duration: "4h 50min" }, recovery: { percent: 35 } };
+const morning = (h, c) => { const p = dailyPoint({ profile, activities: acts, health: h, checkins: { ...checkins, [today]: c }, today }); return { readiness: p.readiness, proposals: p.proposals }; };
+const variants = {
+  vert: morning(health, { sleep: 5, fatigue: 1, soreness: 1, mood: 5 }),
+  orange: morning({ ...health, sleep: { score: 62, duration: "6h 10min" } }, { sleep: 3, fatigue: 5, soreness: 4, mood: 3 }),
+  rouge: morning(bad, { sleep: 1, fatigue: 5, soreness: 5, mood: 1 }),
+};
+for (const k of Object.keys(variants)) if (variants[k].readiness.level !== k) throw new Error("démo : issue " + k + " mal calée");
 const demo = {
+  variants,
   generatedFor: today,
   me: { id: "demo", profile, onboarded: true, strava: { connected: false }, coros: { connected: true, region: "eu" }, checkins, stravaAvailable: true, aiAvailable: false, inviteRequired: true },
   point: { point, game: g.view, health, errors: [], sources: { strava: false, coros: true } },
   vestiaire: { enabled: true, members: [
-    { name: "Alex", me: true, points: 90, streak: 12 }, { name: "Sarah", points: 110, streak: 21 },
-    { name: "Mehdi", points: 70, streak: 5 }, { name: "Julie", points: 60, streak: 9 }, { name: "Tom", points: 30, streak: 2 },
-  ].sort((a, b) => b.points - a.points) },
+    { id: "a", name: "Alex", me: true, stages: 2, streak: 12, pushedBy: ["Sarah"] }, { id: "b", name: "Sarah", stages: 4, streak: 21, color: "#c9a7e8" },
+    { id: "c", name: "Mehdi", stages: 3, streak: 5, color: "#ffe2b8" }, { id: "d", name: "Tom", stages: 1, streak: 2, color: "#8fd0c0" },
+  ].sort((a, b) => b.stages - a.stages), group: { done: 10, goal: 20 } },
 };
 fs.writeFileSync(new URL("../public/demo.json", import.meta.url), JSON.stringify(demo));
 console.log("demo.json :", point.readiness.score, point.readiness.label, "| niveau", g.view.level.name, g.view.level.xp, "XP | badges", g.view.badges.filter((b) => b.earned).length);

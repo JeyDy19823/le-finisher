@@ -1,0 +1,331 @@
+// Le jeu : parcours, départ du matin, cordée, forme et écussons.
+// app.js fournit les données (deps) ; ici on ne fait que dessiner et enregistrer les choix.
+const $ = (s, r = document) => r.querySelector(s);
+const all = (s, f) => document.querySelectorAll(s).forEach(f);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = (ms) => new Promise((r) => setTimeout(r, calm ? 0 : ms));
+const FONT = `font-family="'Barlow Condensed',sans-serif" font-weight="700"`;
+export const BIBS = { "#ff6a3d": "Orange", "#ffe2b8": "Sable", "#8fd0c0": "Menthe", "#c9a7e8": "Lilas" };
+const LAMP = { vert: "#4cc38a", orange: "#f2a541", rouge: "#e8513f" };
+const NIGHT = { vert: "#17694a", orange: "#8f560f", rouge: "#8a271c" };
+let D; // { esc, api, toast, app, me(), data(), load(), fresh(), demo(), go(), invite() }
+export const init = (deps) => { D = deps; };
+const color = () => D.me().profile?.color || "#ff6a3d";
+const cut = (t) => { const [a, ...b] = String(t).split(" : "); return b.length ? [a, b.join(" : ")] : ["", a]; };
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// ---------- Décor ----------
+// Chaque massif a son heure de la journée : [ciel haut, ciel milieu, horizon, soleil, crête 1, crête 2, crête 3, sol]
+const SKIES = [
+  ["#f08a5d", "#ffc48a", "#ffe2b8", "#fff4dc", "#d9786a", "#96495f", "#6f3a59", "#5b2f52"],
+  ["#7fb7c9", "#bfe0dc", "#fdf0d0", "#fffaf0", "#8fb3b5", "#5f8590", "#47596f", "#3b3f5c"],
+  ["#d9698a", "#f3a07f", "#ffd9a0", "#ffe9b8", "#b8607f", "#7c4275", "#56305f", "#432850"],
+  ["#8d8fc9", "#c9b4de", "#f6dcd8", "#ffffff", "#8a7fb5", "#5f558f", "#453b6e", "#372c58"],
+];
+let H = 600, seed = 1, base = 400, rise = 180; // base : hauteur du chemin, toujours au-dessus du bloc du bas
+const SIZE = 13, GAP = 132, PAD = 190, W = PAD * 2 + GAP * SIZE + 60;
+const X = (i) => PAD + i * GAP;
+const noise = (x, s) => Math.sin(x * 0.011 + s) * 22 + Math.sin(x * 0.027 + s * 2.3) * 11 + Math.sin(x * 0.071 + s * 5) * 4;
+const Y = (x) => base - (x / W) ** 1.25 * rise + noise(x, seed) * 0.85;
+const ridge = (w, f, step = 12) => { let d = `M0 ${H}`; for (let x = 0; x <= w + step; x += step) d += `L${x} ${f(x).toFixed(1)}`; return d + `L${w + step} ${H}z`; };
+const peaks = (s, b, a) => (x) => {
+  const k = x / 170 + s, i = Math.floor(k), t = k - i;
+  const r = (n) => { const v = Math.sin(n * 91.7 + s) * 4375.5; return v - Math.floor(v); };
+  return b - a * (r(i) + (r(i + 1) - r(i)) * t) - Math.abs(Math.sin(x * 0.09)) * 5;
+};
+const runner = (c) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#fff" stroke-width="5"><circle cx="5" cy="-43" r="5" fill="#fff" stroke="none"/><path d="M1-34L-4-19" stroke="${c}" stroke-width="8"/><g class="a"><path d="M-4-18L5-11 3 0M-4-18L-9-8-19-8M1-33L10-26 16-30M1-33L-9-30-12-22"/></g><g class="b" opacity="0"><path d="M-4-18L0-9-5 0M-4-18L-3-9-12-5M1-33L6-24 12-24M1-33L-5-26-2-20"/></g></g>`;
+function sky(p, id) {
+  return `<svg width="100%" height="100%" viewBox="0 0 460 ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${p[0]}"/><stop offset=".45" stop-color="${p[1]}"/><stop offset=".7" stop-color="${p[2]}"/></linearGradient></defs><rect width="460" height="${H}" fill="url(#${id})"/><circle cx="330" cy="${H * 0.3}" r="46" fill="${p[3]}"/><g fill="#fff" opacity=".35"><path d="M0 ${H * 0.33}h150q10 5 0 10H0zM230 ${H * 0.27}h190q12 5 0 9H230zM60 ${H * 0.22}h120q9 4 0 8H60z"/></g></svg>`;
+}
+const layer = (w, d, f) => `<svg width="${w}" height="${H}" aria-hidden="true"><path d="${d}" fill="${f}"/></svg>`;
+
+// Scène fixe pour la page d'accueil.
+export function poster(el) {
+  H = 330; seed = 1; base = 218; rise = 99;
+  const p = SKIES[0], w = 760;
+  let line = "";
+  for (let x = 20; x <= 470; x += 6) line += `${line ? "L" : "M"}${x} ${Y(x + 380).toFixed(1)}`;
+  el.innerHTML = `${sky(p, "ps")}<svg class="over" width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, peaks(3, H * 0.55, H * 0.24))}" fill="${p[4]}"/><path d="${ridge(w, peaks(8, H * 0.64, H * 0.2))}" fill="${p[5]}"/><path d="${ridge(w, (x) => Y(x + 380), 6)}" fill="${p[7]}"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/><g transform="translate(200 ${Y(580) - 3}) scale(1.4)">${runner("#ff6a3d")}</g></svg>`;
+}
+
+// ---------- Parcours ----------
+let shown = null; // étape affichée, pour animer le passage à la suivante
+const split = (count) => { const m = count ? Math.floor((count - 1) / SIZE) : 0; return { massif: m, pos: count - m * SIZE }; };
+function world(count) {
+  const box = $("#map");
+  if (!box) return;
+  const st = D.data().game.stage, { massif, pos } = split(count), p = SKIES[massif % 4], c = color(), first = massif * SIZE;
+  H = box.clientHeight || 600; seed = 1 + massif * 1.7;
+  base = Math.max(H * 0.42, Math.min(H * 0.66, H - 285)); rise = Math.max(20, Math.min(H * 0.3, base - 240));
+  const w1 = W * 0.18 + 900, w2 = W * 0.38 + 900;
+  $("#sky").innerHTML = sky(p, "gs");
+  $("#l1").innerHTML = layer(w1, ridge(w1, peaks(3 + massif, base - H * 0.12, H * 0.2)), p[4]);
+  $("#l2").innerHTML = layer(w2, ridge(w2, peaks(8 + massif, base - H * 0.05, H * 0.19)), p[5]);
+  const trace = (to) => { let d = ""; for (let x = X(0); x <= to; x += 6) d += `${d ? "L" : "M"}${x} ${Y(x).toFixed(1)}`; return d; };
+  const pines = Array.from({ length: 70 }, (_, i) => { const x = (i * 137.5) % W, y = Y(x) + 34 + (i * 53) % 70, h = 16 + (i * 7) % 16; return `<path d="M${x} ${y - h}l${h * 0.32} ${h}h-${h * 0.64}z"/>`; }).join("");
+  const marks = Array.from({ length: SIZE + 1 }, (_, i) => {
+    const x = X(i), y = Y(x), n = first + i, here = i === pos;
+    if (i === SIZE) return `<path d="M${x - 34} ${y}V${y - 84}h68V${y}" fill="none" stroke="#fff" stroke-width="5"/><path d="M${x - 38} ${y - 92}h76v24h-76z" fill="#ff6a3d"/><text x="${x}" y="${y - 74}" text-anchor="middle" ${FONT} font-size="18" fill="#1d1429">Sommet</text>`;
+    const flag = st.badgesAt.includes(n) && !here ? `<path d="M${x} ${y}V${y - 46}" stroke="#fff" stroke-width="2"/><path d="M${x} ${y - 46}h20l-5 7 5 7h-20z" fill="${i < pos ? "#fff" : "#ff6a3d"}"/>` : "";
+    return `${flag}${here ? `<circle class="ring" cx="${x}" cy="${y}" r="13" fill="none" stroke="#fff" stroke-width="3"/>` : ""}<circle cx="${x}" cy="${y}" r="${here ? 8 : 6}" fill="${i <= pos ? c : "#1d1429"}" stroke="#fff" stroke-width="2.5"/><text x="${x}" y="${y + 27}" text-anchor="middle" ${FONT} font-size="17" fill="#fff" opacity="${here ? 1 : 0.75}">${n || "Départ"}</text>`;
+  }).join("");
+  $("#track").innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Étape ${count}, ${SIZE - pos} avant le sommet"><defs><linearGradient id="gm" x2="0" y2="1"><stop stop-color="${p[7]}"/><stop offset=".75" stop-color="#1d1429"/></linearGradient></defs>
+    <path d="${ridge(W, (x) => Y(x) - 26 + noise(x, 4) * 0.5)}" fill="${p[6]}"/><path d="${ridge(W, Y, 6)}" fill="url(#gm)"/><g fill="#1d1429" opacity=".45">${pines}</g>
+    <path d="${trace(X(SIZE))}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round"/><path d="${trace(X(pos))}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${marks}
+    <g id="man" transform="translate(${X(pos)} ${Y(X(pos)) - 10}) scale(1.25)">${runner(c)}</g></svg>`;
+  $("#stage").textContent = count ? `Étape ${count}` : "Au départ";
+  $("#where").textContent = pos === SIZE ? "Au sommet" : `${SIZE - pos} avant le sommet${massif ? `, massif ${massif + 1}` : ""}`;
+  parallax();
+}
+const parallax = () => { const x = $("#track").scrollLeft; $("#l1").style.transform = `translateX(${-x * 0.18}px)`; $("#l2").style.transform = `translateX(${-x * 0.38}px)`; };
+const look = (x) => { const t = $("#track"); t.scrollLeft = x - t.clientWidth * 0.42; };
+
+export async function renderMap() {
+  D.app.innerHTML = `<section id="map" aria-label="Ton parcours"><div class="sky" id="sky"></div><div class="lay" id="l1"></div><div class="lay" id="l2"></div><div id="track" tabindex="0" aria-label="Profil du parcours, à faire défiler"></div>
+    <div class="hud"><div><b id="stage"></b><span id="where"></span></div><div><b id="streak"></b><span id="days"></span></div></div><div class="dock" id="dock"><h2>Un instant</h2><p>Je récupère ta nuit et tes séances.</p></div></section>`;
+  H = $("#map").clientHeight; $("#sky").innerHTML = sky(SKIES[0], "gs");
+  let d;
+  try { d = await D.load(); } catch (e) {
+    if ($("#dock")) { $("#dock").innerHTML = `<h2>Pas de réseau ?</h2><p>${D.esc(e.message)}</p><button class="cta" id="again">Réessayer</button>`; $("#again").onclick = renderMap; }
+    return;
+  }
+  if (!$("#map")) return; // on a changé d'onglet entre-temps
+  $("#track").onscroll = parallax;
+  const n = d.game.streaks.checkin;
+  $("#streak").textContent = n; $("#days").textContent = n > 1 ? "jours de suite" : "jour de suite";
+  shown = d.game.stage.count;
+  world(shown); look(X(split(shown).pos)); dock();
+  wins();
+}
+export const resize = () => { if ($("#map") && D.data() && shown != null) { world(shown); look(X(split(shown).pos)); } };
+
+const sessions = (p) => [...p.proposals, ...(p.readiness.level === "rouge" ? [{ category: "rest", variant: "rouge", title: "Repos : vraie coupure", duration: 0, detail: "Une nuit longue et un vrai repas. Rien d'autre." }] : [])];
+const mins = (n) => (!n ? "Journée" : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${String(n % 60).padStart(2, "0")}` : ""}`);
+function dock() {
+  const el = $("#dock"), d = D.data(), st = d.game.stage, p = d.point, ci = (D.me().checkins || {})[p.today] || {};
+  const asked = ci.sleep || ci.fatigue || ci.mood;
+  const more = `<button class="link" id="more">Mon point complet</button>`;
+  if (st.validated) {
+    const next = st.badgesAt.find((n) => n > st.count);
+    el.innerHTML = `<h2>Étape ${st.count} validée</h2><p>${next ? `Prochain écusson à l'étape ${next}.` : "Tu as tous les écussons d'étape."} À demain matin.</p>${D.demo() ? `<button class="cta" id="replay">Rejouer une journée (démo)</button>` : ""}${more}`;
+    $("#replay")?.addEventListener("click", () => { D.demo().replay(); renderMap(); });
+  } else if (!asked) {
+    el.innerHTML = `<h2>Prêt pour l'étape ${st.count + 1} ?</h2><p>Trois réponses, et tu sais quoi faire aujourd'hui.</p><button class="cta" id="start">Donner le départ</button>${more}`;
+    $("#start").onclick = () => ask(0, []);
+  } else if (!st.pick && !st.detected) {
+    el.innerHTML = `<h2>${p.readiness.score == null ? "Choisis ta séance" : `${LABEL[p.readiness.level]}, ${p.readiness.score} sur 100`}</h2><p>Il te reste à choisir ta séance du jour.</p><button class="cta" id="pick">Voir mes séances</button>${more}`;
+    $("#pick").onclick = choose;
+  } else {
+    const [sport, name] = st.pick ? cut(st.pick.title) : ["", "Séance repérée"];
+    el.innerHTML = `<h2>${D.esc(cap(name))}</h2><p class="clamp">${st.detected ? "Ta séance du jour est arrivée. Il ne reste qu'à valider." : D.esc([sport, st.pick.duration ? mins(st.pick.duration) : ""].filter(Boolean).join(", ") + (sport || st.pick.duration ? ". " : "") + st.pick.detail)}</p>
+      <button class="cta" id="hold"><i></i><span>Maintenir pour valider l'étape</span></button><div class="links">${st.detected ? "" : `<button class="link" id="swap">Changer de séance</button>`}${more}</div>`;
+    $("#swap")?.addEventListener("click", choose);
+    hold($("#hold"), validate);
+  }
+  $("#more").onclick = () => D.go("detail");
+}
+function hold(b, done) {
+  let t0 = 0, raf;
+  const bar = b.querySelector("i");
+  const tick = (t) => { if (!t0) return; const k = Math.min(1, (t - t0) / 800); bar.style.width = k * 100 + "%"; if (k < 1) raf = requestAnimationFrame(tick); else { t0 = 0; b.disabled = true; done(b); } };
+  const start = () => { if (!t0 && !b.disabled) { t0 = performance.now(); raf = requestAnimationFrame(tick); } };
+  const stop = () => { if (!t0) return; t0 = 0; cancelAnimationFrame(raf); bar.style.width = 0; };
+  b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+  b.oncontextmenu = (e) => e.preventDefault();
+  b.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); start(); } };
+  b.onkeyup = stop; b.onblur = stop;
+}
+
+// ---------- Départ du matin ----------
+const LABEL = { vert: "Feu vert", orange: "Feu orange", rouge: "Feu rouge", inconnu: "Pas encore de feu" };
+const SAY = { vert: "Tu as récupéré. C'est le jour pour appuyer.", orange: "Tu t'entraînes, un cran en dessous.", rouge: "Aujourd'hui, l'étape se gagne en récupérant.", inconnu: "Il me manque des données pour trancher." };
+// Valeurs sur l'échelle 1 à 5 du moteur. Les jambes comptent pour la fatigue et les courbatures.
+const ASK = [
+  ["Ta nuit", [["Profonde", 5], ["Correcte", 4], ["Hachée", 2], ["Blanche", 1]]],
+  ["Tes jambes", [["Fraîches", 1], ["Normales", 2], ["Lourdes", 4], ["Cassées", 5]]],
+  ["Ta tête", [["Envie d'en découdre", 5], ["Motivé", 4], ["Sans plus", 2], ["Pas là", 1]]],
+];
+const TONE = ["#ffe2b8", "#ffc48a", "#f59a6c", "#d9786a"];
+let play;
+function screen(html, bg = "") {
+  if (!play) { play = document.createElement("section"); play.id = "play"; play.setAttribute("role", "dialog"); play.setAttribute("aria-modal", "true"); document.body.appendChild(play); }
+  play.hidden = false; play.style.background = bg; play.innerHTML = html; play.scrollTop = 0;
+  const x = $("#x", play); if (x) x.onclick = () => { close(); wins(); };
+}
+const close = () => { if (play) { play.hidden = true; play.innerHTML = ""; } if ($("#stage")?.textContent && D.data()) dock(); };
+const head = (n, title, text = "") => `<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button>${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</div><h1 id="pt" aria-live="polite">${title}</h1><p id="pp">${text}</p></div>`;
+function ask(i, ans) {
+  screen(head(i, ASK[i][0]) + `<div class="rows">${ASK[i][1].map(([t, v], k) => `<button data-v="${v}" style="background:${TONE[k]}">${t}<span aria-hidden="true">${[1, 2, 3, 4].map((j) => `<i class="${j <= 4 - k ? "f" : ""}" style="height:${j * 8}px"></i>`).join("")}</span></button>`).join("")}</div>`);
+  all("#play [data-v]", (b) => (b.onclick = async () => {
+    all("#play [data-v]", (x) => (x.disabled = true));
+    b.classList.add("hit");
+    ans[i] = Number(b.dataset.v);
+    await wait(190);
+    if (play.hidden) return;
+    i < 2 ? ask(i + 1, ans) : gate(ans);
+  }));
+}
+async function gate(ans) {
+  screen(head(3, "À vos marques", "On croise tes réponses avec ta nuit et ta charge.") + `<div class="gate"><i></i><i></i><i></i></div><div class="foot"><button class="cta light" id="see" style="visibility:hidden">Voir mes séances</button></div>`);
+  const lamps = [...play.querySelectorAll(".gate i")];
+  const work = (async () => {
+    const r = await D.api("/checkin", { method: "POST", body: { checkin: { sleep: ans[0], fatigue: ans[1], soreness: ans[1], mood: ans[2] } } });
+    D.me().checkins = r.checkins;
+    return D.fresh();
+  })().then((d) => ({ d }), (e) => ({ e }));
+  for (const l of lamps) { await wait(430); l.style.background = "#fff4dc"; }
+  play.querySelector(".gate").classList.add("wait");
+  const { d, e } = await work;
+  await wait(350);
+  if (play.hidden || !$("#see", play)) return D.go("today");
+  play.querySelector(".gate").classList.remove("wait");
+  if (e) {
+    $("#pt").textContent = "Faux départ"; $("#pp").textContent = e.message;
+    const b = $("#see"); b.style.visibility = ""; b.textContent = "Réessayer"; b.onclick = () => gate(ans);
+    return;
+  }
+  lamps.forEach((l) => (l.style.background = "")); await wait(300);
+  const r = d.point.readiness, c = LAMP[r.level] || "#b5a4c2";
+  lamps.forEach((l) => { l.style.background = c; l.style.boxShadow = `0 0 34px ${c}`; });
+  play.style.background = NIGHT[r.level] || "";
+  $("#pt").textContent = LABEL[r.level]; $("#pp").textContent = `${r.score == null ? "" : `${r.score} sur 100. `}${SAY[r.level]}`;
+  $("#see").style.visibility = ""; $("#see").onclick = choose;
+  navigator.vibrate?.(30);
+}
+// Profil d'effort de chaque séance : [durée relative, intensité en %].
+const rep = (n, a, b) => Array(n).fill([a, b]).flat();
+const EFFORT = {
+  "run-vert": [[4, 30], ...rep(3, [2.5, 82], [0.8, 28]), [2, 24]], "run-vertLong": [[8, 48], [2, 70]], "run-orange": [[7, 46], ...rep(6, [0.4, 88], [0.6, 28])], "run-rouge": [[1, 20]],
+  "bike-vert": [[3, 34], ...rep(3, [2.6, 78], [1, 30]), [2, 24]], "bike-vertLong": [[1, 48]], "bike-orange": [[1, 28], [8, 46], [1, 26]], "bike-rouge": [[1, 20]],
+  "swim-vert": [[2, 32], ...rep(10, [0.7, 84], [0.2, 24]), [2, 40], [1, 24]], "swim-vertLong": [[5, 66], [0.6, 22], [5, 70]], "swim-orange": [...rep(6, [1.2, 44], [0.4, 26])], "swim-rouge": [[1, 20]],
+  "hybrid-vert": [...rep(4, [2.4, 68], [1.2, 94]), [1, 24]], "hybrid-vertLong": [...rep(5, [0.7, 86], [1, 24]), [4, 92], [1, 22]], "hybrid-orange": rep(8, [1, 54], [0.4, 26]), "hybrid-rouge": [[1, 16]],
+  "other-vert": [[2, 34], [3, 78], [2, 28]], "other-vertLong": [[1, 46]], "rest-rouge": [[1, 5]],
+};
+const effort = (s) => `<div class="eff" aria-hidden="true">${(EFFORT[`${s.category}-${s.variant}`] || [[1, 24]]).map(([w, h]) => `<i style="flex:${w};height:${h}%;background:${h > 74 ? "#e8513f" : h > 42 ? "#f2a541" : "#b9a6c6"}"></i>`).join("")}</div>`;
+function choose() {
+  const p = D.data().point, list = sessions(p), red = p.readiness.level === "rouge";
+  screen(head(4, red ? "Ta récup" : "Ta séance", "Quel que soit ton choix, il vaut une étape.") + `<div class="sess">${list.map((s, i) => { const [sport, name] = cut(s.title); return `<button data-i="${i}"><small><span>${D.esc(sport || "Au choix")}</span><span>${mins(s.duration)}</span></small><h3>${D.esc(cap(name))}</h3><p>${D.esc(s.detail)}</p>${effort(s)}</button>`; }).join("")}</div>`, NIGHT[p.readiness.level] || "");
+  all("#play [data-i]", (b) => (b.onclick = async () => {
+    const s = list[b.dataset.i];
+    all("#play [data-i]", (x) => (x.disabled = true));
+    try { await D.api("/quest", { method: "POST", body: { action: "pick", pick: s } }); } catch (e) { D.toast(e.message); all("#play [data-i]", (x) => (x.disabled = false)); return; }
+    D.data().game.stage.pick = s;
+    close();
+    if (!$("#dock")) return D.go("today");
+    wins();
+  }));
+}
+
+async function validate(b) {
+  try { await D.api("/quest", { method: "POST", body: { action: "session" } }); } catch (e) { D.toast(e.message); return dock(); }
+  navigator.vibrate?.(40);
+  const from = shown, next = D.fresh().catch((e) => { D.toast(e.message); return null; });
+  $("#dock").hidden = true;
+  // Au sommet, l'étape suivante ouvre un nouveau massif : on repart du bas.
+  const a = split(from).pos === SIZE ? 0 : split(from).pos;
+  if (!a && from) { D.data().game.stage.count = from + 1; world(from + 1); look(X(0)); }
+  const man = $("#man");
+  man.classList.add("run"); man.querySelector(".b").removeAttribute("opacity");
+  await new Promise((ok) => {
+    const t0 = performance.now(), x0 = X(a), x1 = X(a + 1);
+    const step = (t) => { if (!man.isConnected) return ok(); const k = calm ? 1 : Math.min(1, Math.max(0, (t - t0) / 1700)), x = x0 + (x1 - x0) * k; man.setAttribute("transform", `translate(${x} ${Y(x) - 10}) scale(1.25)`); look(x); k < 1 ? requestAnimationFrame(step) : ok(); };
+    requestAnimationFrame(step);
+  });
+  const d = await next;
+  if (!$("#map")) return;
+  if (!d) return renderMap();
+  shown = d.game.stage.count; world(shown); look(X(split(shown).pos)); $("#dock").hidden = false; dock(); wins();
+}
+
+// ---------- Écussons ----------
+const P = (d, c = "#fff", w = 5) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const F = (d, c = "#fff") => `<path d="${d}" fill="${c}"/>`;
+const O = (x, y, r, c = "#ff6a3d") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const num = (n, s = 44) => `<text x="50" y="${50 + s * 0.35}" text-anchor="middle" ${FONT} font-size="${s}" fill="#ffc48a">${n}</text>`;
+const OR = "#ff6a3d", SA = "#ffc48a";
+const ART = {
+  "premier-pas": F("M22 72l28-42 28 42z", SA) + F("M50 30l28 42H56z", OR), "serie-7": num(7, 46) + P("M34 74h32", OR), "serie-30": num(30) + P("M30 74h40", OR),
+  parfait: P("M32 52l12 12 24-28", SA, 8), "parfait-10": num(10, 36) + P("M38 72l7 7 15-16", OR), sage: O(50, 50, 20, "#e8513f") + P("M50 40v20", "#fff", 6),
+  triathlete: P("M22 36q7-8 14 0t14 0 14 0 14 0") + `<circle cx="36" cy="61" r="10" fill="none" stroke="${SA}" stroke-width="5"/><circle cx="64" cy="61" r="10" fill="none" stroke="${OR}" stroke-width="5"/>`,
+  hyrox: P("M30 50h40") + P("M30 36v28M70 36v28", OR, 8) + P("M21 42v16M79 42v16", SA, 6), "leve-tot": P("M20 66h60") + F("M32 60a18 18 0 0 1 36 0z", OR) + P("M50 26v8M27 36l5 5M73 36l-5 5", SA), noctambule: F("M60 26a25 25 0 1 0 14 38 21 21 0 0 1-14-38z", SA),
+  semi: num("21", 42) + P("M32 74h36", "#fff"), marathon: num("42", 42) + P("M32 74h36", OR), centurion: num("100", 34) + `<circle cx="38" cy="75" r="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="62" cy="75" r="6" fill="none" stroke="#fff" stroke-width="3"/>`,
+  poisson: P("M20 40q7-8 15 0t15 0 15 0 15 0") + P("M20 53q7-8 15 0t15 0 15 0 15 0", SA) + P("M20 66q7-8 15 0t15 0 15 0 15 0", OR), longue: F("M34 26h32L50 50z", SA) + F("M34 74h32L50 50z", OR), "semaine-pleine": Array.from({ length: 7 }, (_, i) => F(`M${22 + i * 8.4} ${66 - i * 4}h5v${8 + i * 4}h-5z`, i > 4 ? OR : SA)).join(""),
+  regulier: P("M28 34h44M28 47h44M28 60h44M28 73h44", SA, 6), "moins-1": P("M50 28v36M36 52l14 14 14-14", SA, 7), "moins-3": P("M36 28v34M24 51l12 12 12-12", SA, 6) + P("M64 36v34M52 59l12 12 12-12", OR, 6), cible: `<circle cx="50" cy="50" r="23" fill="none" stroke="${SA}" stroke-width="5"/>` + O(50, 50, 9),
+  "etape-5": num(5, 46), "etape-10": num(10), "etape-25": num(25), "etape-50": num(50), "etape-100": num(100, 36), sommet: O(50, 44, 19) + F("M12 76l27-31 12 12 12-12 25 31z"), cordee: O(32, 62, 7, SA) + O(50, 48, 7, "#fff") + O(68, 34, 7, OR) + P("M37 58l8-6M55 44l8-6", "#fff", 3),
+};
+export const patch = (id, on = true) => `<svg viewBox="0 0 100 100" aria-hidden="true" ${on ? "" : `class="dim"`}><path d="M50 3l41 23v48L50 97 9 74V26z" fill="${on ? "#5b2f52" : "#2b1e3a"}" stroke="${on ? "#ffc48a" : "#8d779c"}" stroke-width="4"/>${on ? `<path d="M50 10l35 19.5v41L50 90 15 70.5v-41z" fill="none" stroke="#ffc48a" stroke-width="1.5" stroke-dasharray="4 3"/>` : ""}${ART[id] || ""}</svg>`;
+function wins() {
+  const g = D.data()?.game;
+  if (!g) return;
+  const list = g.newly || [];
+  g.newly = [];
+  if (g.levelUp) { g.levelUp = false; D.toast(`Niveau ${g.level.index} : ${g.level.name}`); }
+  if (!list.length || (play && !play.hidden)) return;
+  // Première ouverture de cette version : plusieurs écussons d'un coup tiennent sur un seul écran.
+  const many = list.length > 2;
+  const one = (i) => {
+    const b = many ? null : list[i];
+    screen(`<div class="win">${many ? `<div class="multi">${list.slice(0, 9).map((x) => patch(x.id)).join("")}</div><h1>${list.length} écussons gagnés</h1><p>${D.esc(list.map((x) => x.name).join(", "))}.</p>` : `${patch(b.id)}<h1>${D.esc(b.name)}</h1><p>${D.esc(b.desc || "Bien joué")}. L'écusson rejoint ta collection.</p>`}</div><div class="foot"><button class="cta light" id="ok">Continuer</button></div>`, "#96495f");
+    $("#ok").onclick = () => (!many && list[i + 1] ? one(i + 1) : close());
+  };
+  one(0);
+}
+
+// ---------- Cordée ----------
+const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
+export async function renderTeam() {
+  D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Je regarde où en est tout le monde.</p>`;
+  let v;
+  try { v = await D.api("/vestiaire"); } catch (e) { D.app.innerHTML = `<h1>La cordée</h1><p class="sub">${D.esc(e.message)}</p>`; return; }
+  if (!D.is("game")) return;
+  if (!v.enabled) {
+    D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Grimpe avec tes potes : un objectif commun par semaine, et un coup de pouce quand l'un d'eux traîne.</p>
+      <p class="sub">Ils verront ton prénom, ta couleur, tes étapes validées et ta série. Jamais tes séances, ta nuit ou ta forme.</p><button class="cta" id="joinTeam">Rejoindre la cordée</button>`;
+    $("#joinTeam").onclick = async () => { try { D.setMe(await D.api("/profile", { method: "POST", body: { profile: { ...D.me().profile, vestiaire: true } } })); renderTeam(); } catch (e) { D.toast(e.message); } };
+    return;
+  }
+  const M = v.members, mine = M.find((m) => m.me), tone = (m) => m.color || "#ffe2b8";
+  const top = Math.max(5, ...M.map((m) => m.stages)), py = (x) => 150 - x * 0.2 - Math.sin(x * 0.045) * 15 - Math.sin(x * 0.12) * 5;
+  const crest = Array.from({ length: 68 }, (_, i) => `L${i * 6} ${py(i * 6).toFixed(1)}`).join("");
+  const seen = {};
+  const flags = M.slice(0, 8).map((m) => {
+    const x = 34 + (m.stages / top) * 330, k = (seen[m.stages] = (seen[m.stages] ?? -1) + 1), y = py(x) - 26 - k * 27, name = m.me ? "Toi" : m.name.slice(0, 7), w = 16 + name.length * 8;
+    return `<path d="M${x} ${py(x)}V${y}" stroke="#fff" stroke-width="2"/><rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="24" rx="2" fill="${m.me ? color() : tone(m)}"/><text x="${x}" y="${y - 4}" text-anchor="middle" ${FONT} font-size="18" fill="#1d1429">${D.esc(name)}</text>`;
+  }).reverse().join("");
+  D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Chaque étape validée fait monter tout le groupe.</p>
+    <div class="prof"><svg viewBox="0 0 400 190" role="img" aria-label="Position de chacun cette semaine"><path d="M0 190V120L60 70l40 36 70-66 60 62 60-46 110 70v64z" fill="#d9786a"/><path d="M0 190${crest}V190z" fill="#5b2f52"/>${flags}</svg></div>
+    <div class="goal"><p>${M.length < 2 ? "Invite un pote pour lancer votre objectif commun de la semaine." : v.group.done >= v.group.goal ? "Objectif commun de la semaine réussi !" : `Objectif commun : ${v.group.goal} étapes d'ici dimanche soir`}</p>${M.length < 2 ? "" : `<b>${v.group.done}/${v.group.goal}</b>`}</div>
+    ${mine?.pushedBy?.length ? `<p class="note">${D.esc(mine.pushedBy.join(", "))} ${mine.pushedBy.length > 1 ? "te poussent" : "te pousse"} aujourd'hui.</p>` : ""}
+    ${M.map((m, i) => `<div class="mate"><div class="bib" style="background:${m.me ? color() : tone(m)}">${i + 1}</div><div><b>${D.esc(m.me ? "Toi" : m.name)}</b><p>${plural(m.stages, "étape")} cette semaine${m.streak > 1 ? `, ${m.streak} jours de suite` : ""}</p></div>${m.me ? "" : `<button class="push" data-id="${D.esc(m.id)}" ${m.pushed ? "disabled" : ""}>${m.pushed ? "Envoyé" : "Pousser"}</button>`}</div>`).join("")}
+    <button class="cta" id="inviteBtn" style="margin-top:20px">Inviter un pote</button>`;
+  $("#inviteBtn").onclick = D.invite;
+  all(".push", (b) => (b.onclick = async () => { b.disabled = true; try { await D.api("/cheer", { method: "POST", body: { id: b.dataset.id } }); b.textContent = "Envoyé"; navigator.vibrate?.(20); } catch (e) { b.disabled = false; D.toast(e.message); } }));
+  if (v.unlocked && D.data()) { D.data().game.newly = [{ id: "cordee", name: "Encordés", desc: "Objectif commun de la semaine réussi" }]; const b = D.data().game.badges.find((x) => x.id === "cordee"); if (b) b.earned = D.data().point.today; wins(); }
+}
+
+// ---------- Moi ----------
+export async function renderMe() {
+  D.app.innerHTML = `<h1>Ta forme</h1><p class="sub">Un instant…</p>`;
+  let d;
+  try { d = await D.load(); } catch (e) { D.app.innerHTML = `<h1>Ta forme</h1><p class="sub">${D.esc(e.message)}</p><button id="toSet">Réglages</button>`; $("#toSet").onclick = () => D.go("settings"); return; }
+  if (!D.is("me")) return;
+  const g = d.game, r = d.point.readiness, v = g.history, w = 360, h = 150;
+  const prev = v.filter((x) => x.date < d.point.today).at(-1);
+  const x = (i) => 6 + (i * (w - 12)) / Math.max(1, v.length - 1), y = (n) => h - 8 - (n / 100) * (h - 20);
+  const line = v.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.score).toFixed(1)}`).join("");
+  const badges = [...g.badges].sort((a, b) => !!b.earned - !!a.earned), earned = badges.filter((b) => b.earned).length;
+  D.app.innerHTML = `<h1>Ta forme</h1>
+    <button class="form" id="toDetail" aria-label="Voir le détail de ma forme"><b>${r.score ?? "–"}</b><span>${r.score == null ? "Donne le départ depuis le parcours pour avoir ta note." : `sur 100 ce matin.${prev ? `<br>${r.score > prev.score ? "En hausse" : r.score < prev.score ? "En baisse" : "Stable"} depuis la dernière fois.` : ""}<br><u>Voir le détail</u>`}</span></button>
+    ${v.length > 1 ? `<svg class="curve" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Ta forme sur ${v.length} matins"><path d="${line}L${x(v.length - 1)} ${h}L${x(0)} ${h}z" fill="#5b2f52"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p class="muted">${v.length} derniers matins.</p>` : `<p class="muted">Ta courbe se dessine à partir du deuxième matin.</p>`}
+    <h2>Écussons, ${earned} sur ${badges.length}</h2><div class="patches">${badges.map((b, i) => `<div class="${b.earned ? "" : "off"}" ${i > 8 ? "hidden" : ""}>${patch(b.id, !!b.earned)}<b>${D.esc(b.name)}</b><span>${b.earned ? new Date(b.earned + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : D.esc(b.desc)}</span></div>`).join("")}</div><button id="allB" style="width:100%">Voir tous les écussons</button>
+    <h2>Couleur de dossard</h2><div class="bibs">${Object.entries(BIBS).map(([c, n]) => `<button data-c="${c}" class="${color() === c ? "on" : ""}" style="background:${c}" aria-label="${n}" aria-pressed="${color() === c}">${g.stage.count}</button>`).join("")}</div>
+    <h2>Niveau ${g.level.index}, ${D.esc(g.level.name)}</h2><div class="xpbar"><i style="width:${g.level.progress}%"></i></div><p class="muted">${g.level.next ? `Encore ${g.level.toNext.toLocaleString("fr-FR")} points pour passer ${D.esc(g.level.next)}.` : "Dernier niveau atteint."}</p>
+    <div class="menu">${[["dash", "Courbes détaillées"], ["goal", "Mon objectif"], ["settings", "Montre et réglages"]].map(([k, l]) => `<button data-go="${k}">${l}</button>`).join("")}</div>`;
+  $("#toDetail").onclick = () => D.go(r.score == null ? "today" : "detail");
+  $("#allB").onclick = (e) => { all(".patches [hidden]", (n) => (n.hidden = false)); e.target.remove(); };
+  all("[data-go]", (b) => (b.onclick = () => D.go(b.dataset.go)));
+  all("[data-c]", (b) => (b.onclick = async () => {
+    try { D.setMe(await D.api("/color", { method: "POST", body: { color: b.dataset.c } })); } catch (e) { return D.toast(e.message); }
+    all("[data-c]", (o) => { o.classList.toggle("on", o === b); o.setAttribute("aria-pressed", o === b); });
+  }));
+}

@@ -38,6 +38,8 @@ function publicUser(u) {
 
 let CFG = {};
 const inviteOk = (code) => !CFG.invite || String(code || "").trim().toUpperCase() === CFG.invite.toUpperCase();
+const COLORS = ["#ff6a3d", "#ffe2b8", "#8fd0c0", "#c9a7e8"];
+const memberId = (id) => hash("membre:" + id).slice(0, 16); // l'identifiant réel ne sort jamais
 const INSTALL_TTL = 24 * 3600 * 1000;
 
 // ---------- Jetons ----------
@@ -198,7 +200,7 @@ export default async (req) => {
       const start = q.toString() ? `/?${q}` : "/";
       return json({
         id: "/", name: "Le Finisher", short_name: "Finisher", start_url: start, scope: "/", display: "standalone", orientation: "portrait",
-        background_color: "#121211", theme_color: "#121211", lang: "fr",
+        background_color: "#1d1429", theme_color: "#1d1429", lang: "fr",
         icons: [192, 512].map((n) => ({ src: `/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })),
       }, 200, { "Content-Type": "application/manifest+json" });
     }
@@ -294,7 +296,9 @@ export default async (req) => {
 
     if (path === "/profile" && method === "POST") {
       const p = body.profile || {};
+      const color = u.profile?.color || null;
       u.profile = {
+        color,
         name: String(p.name || "").slice(0, 40),
         sex: p.sex === "f" ? "f" : "m",
         sports: (p.sports || []).filter((s) => ["run", "bike", "swim", "hybrid", "other"].includes(s)),
@@ -327,6 +331,10 @@ export default async (req) => {
       day.manual = { ...(day.manual || {}) };
       if (body.action === "session") { day.manual.session = true; day.manual.declared = true; }
       else if (body.action === "declare") day.manual.declared = true;
+      else if (body.action === "pick") {
+        const p = body.pick || {}, txt = (v, n) => String(v || "").slice(0, n);
+        day.pick = { title: txt(p.title, 80), detail: txt(p.detail, 300), category: txt(p.category, 10), variant: txt(p.variant, 10), duration: Math.min(600, Math.max(0, Number(p.duration) || 0)) };
+      }
       else return json({ error: "action inconnue" }, 400);
       u.game = { ...game, days: { ...(game.days || {}), [today]: day } };
       await users.save(u);
@@ -363,10 +371,36 @@ export default async (req) => {
       for (const id of idx.ids.slice(0, 50)) {
         const m = id === u.id ? u : await users.get(id);
         if (!m || !m.profile?.vestiaire) continue;
-        members.push({ name: m.profile.name, me: m.id === u.id, ...vestiairePoints(m, today) });
+        const cheers = await db.get(`cheers/${m.id}`);
+        const from = cheers?.date === today ? cheers.from : {};
+        members.push({ id: memberId(m.id), name: m.profile.name, me: m.id === u.id, color: m.profile.color || null, ...vestiairePoints(m, today), pushed: !!from[u.id], ...(m.id === u.id ? { pushedBy: Object.values(from) } : {}) });
       }
-      members.sort((a, b) => b.points - a.points || b.streak - a.streak);
-      return json({ enabled: true, members });
+      members.sort((a, b) => b.stages - a.stages || b.points - a.points || b.streak - a.streak);
+      // Objectif commun : 5 étapes par personne et par semaine, en déclaratif uniquement.
+      const group = { done: members.reduce((n, m) => n + m.stages, 0), goal: members.length * 5 };
+      let unlocked = false;
+      if (members.length > 1 && group.done >= group.goal && !u.game?.badges?.cordee) {
+        u.game = { days: {}, weeks: {}, ...(u.game || {}), badges: { ...(u.game?.badges || {}), cordee: today } };
+        await users.save(u);
+        unlocked = true;
+      }
+      return json({ enabled: true, members, group, unlocked });
+    }
+    if (path === "/cheer" && method === "POST") {
+      if (!u.profile?.vestiaire) return json({ error: "Rejoins d'abord la cordée" }, 400);
+      const idx = (await db.get("vestiaire/index")) || { ids: [] };
+      const to = idx.ids.find((id) => id !== u.id && memberId(id) === body.id);
+      if (!to) return json({ error: "Personne introuvable dans la cordée" }, 404);
+      const today = todayIn(u.profile.tz);
+      const prev = await db.get(`cheers/${to}`);
+      await db.set(`cheers/${to}`, { date: today, from: { ...(prev?.date === today ? prev.from : {}), [u.id]: u.profile.name } });
+      return json({ ok: true });
+    }
+    if (path === "/color" && method === "POST") {
+      if (!u.profile || !COLORS.includes(body.color)) return json({ error: "Couleur inconnue" }, 400);
+      u.profile = { ...u.profile, color: body.color };
+      await users.save(u);
+      return json(publicUser(u));
     }
 
     if (path === "/checkin" && method === "POST") {
@@ -484,6 +518,7 @@ export default async (req) => {
       if (u.recoveryHash) await db.del(`codes/${u.recoveryHash}`);
       if (u.phoneTokenHash) await db.del(`phone/${u.phoneTokenHash}`);
       if (u.installRef) await db.del(`install/${u.installRef}`);
+      await db.del(`cheers/${u.id}`);
       if (u.coros?.sub) await db.del(`coros/${u.coros.region}/${u.coros.sub}`);
       const idx = (await db.get("vestiaire/index")) || { ids: [] };
       if (idx.ids.includes(u.id)) await db.set("vestiaire/index", { ids: idx.ids.filter((i) => i !== u.id) });
