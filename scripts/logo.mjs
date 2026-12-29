@@ -1,4 +1,4 @@
-// Dessine le logo avec le coureur de l'appli : node scripts/logo.mjs > public/icons/icon.svg
+// Dessine le logo avec le coureur de l'appli : node scripts/logo.mjs > public/icons/coureur.svg
 // Les PNG (180, 192, 512) sont des rendus de ce SVG.
 import { figure } from "../public/coureur.js";
 const f = figure(+(process.argv[2] ?? 1), process.argv[3] || "saut", { veste: "#ff6a3d", coiffe: "court", cheveux: 0, peau: 0, froid: true, equip: { chaussures: 1, frontale: 1, cape: 1 }, contour: "#fff6ea" });

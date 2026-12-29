@@ -249,7 +249,7 @@ export default async (req) => {
       return json({
         id: "/", name: "Le Finisher", short_name: "Finisher", start_url: start, scope: "/", display: "standalone", orientation: "portrait",
         background_color: "#1d1429", theme_color: "#1d1429", lang: "fr",
-        icons: [192, 512].map((n) => ({ src: `/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })),
+        icons: [192, 512].map((n) => ({ src: `/icons/coureur-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })),
       }, 200, { "Content-Type": "application/manifest+json" });
     }
     if (path === "/install-claim" && method === "POST") {

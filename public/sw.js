@@ -1,6 +1,6 @@
 // Cache de l'interface pour un lancement instantané ; les données passent toujours par le réseau.
-const CACHE = "finisher-v9";
-const ASSETS = ["/", "/index.html", "/styles.css", "/app.js", "/charts.js", "/game.js", "/ravito.js", "/coureur.js", "/course.js", "/coach.js", "/relance.js", "/ciqual.json", "/nutrition.js", "/aliments.js", "/fonts/barlow-latin-500-normal.woff2", "/fonts/barlow-latin-600-normal.woff2", "/fonts/barlow-condensed-latin-600-normal.woff2", "/fonts/barlow-condensed-latin-700-normal.woff2", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
+const CACHE = "finisher-v10";
+const ASSETS = ["/", "/index.html", "/styles.css", "/app.js", "/charts.js", "/game.js", "/ravito.js", "/coureur.js", "/course.js", "/coach.js", "/relance.js", "/ciqual.json", "/nutrition.js", "/aliments.js", "/fonts/barlow-latin-500-normal.woff2", "/fonts/barlow-latin-600-normal.woff2", "/fonts/barlow-condensed-latin-600-normal.woff2", "/fonts/barlow-condensed-latin-700-normal.woff2", "/manifest.webmanifest", "/icons/coureur.svg", "/icons/coureur-192.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", (e) => {
@@ -13,7 +13,7 @@ self.addEventListener("fetch", (e) => {
 // Le coach prend des nouvelles.
 self.addEventListener("push", (e) => {
   let m = {}; try { m = e.data.json(); } catch { /* message vide */ }
-  e.waitUntil(Promise.all([self.registration.showNotification(m.title || "Le coach", { body: m.body || "T'en es où ?", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: m.tag || "coach", renotify: true, data: { url: m.url || "/?coach=1" } }), self.navigator.setAppBadge?.(1)?.catch?.(() => {})]));
+  e.waitUntil(Promise.all([self.registration.showNotification(m.title || "Le coach", { body: m.body || "T'en es où ?", icon: "/icons/coureur-192.png", badge: "/icons/coureur-192.png", tag: m.tag || "coach", renotify: true, data: { url: m.url || "/?coach=1" } }), self.navigator.setAppBadge?.(1)?.catch?.(() => {})]));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
