@@ -48,6 +48,16 @@ export const BADGES = [
   { id: "etape-50", icon: "", name: "Cinquante étapes", desc: "Valider 50 étapes" },
   { id: "etape-100", icon: "", name: "Cent étapes", desc: "Valider 100 étapes" },
   { id: "cordee", icon: "", name: "Encordés", desc: "Réussir l'objectif commun de la semaine" },
+  { id: "ravito-1", icon: "", name: "Premier ravito", desc: "Noter ton premier repas" },
+  { id: "ravito-7", icon: "", name: "Sept jours à table", desc: "Noter tes repas 7 jours de suite" },
+  { id: "ravito-30", icon: "", name: "Trente jours à table", desc: "Noter tes repas 30 jours de suite" },
+  { id: "oeil", icon: "", name: "L'œil du chef", desc: "20 assiettes prises en photo" },
+  { id: "costaud", icon: "", name: "Costaud", desc: "10 jours avec assez de protéines" },
+  { id: "mur", icon: "", name: "Le mur est tombé", desc: "Casser les 15 briques d'une semaine" },
+  { id: "camp-1", icon: "", name: "Camp 1", desc: "Le premier kilo de l'ascension" },
+  { id: "camp-5", icon: "", name: "Camp 5", desc: "5 kilos de moins" },
+  { id: "camp-10", icon: "", name: "Camp 10", desc: "10 kilos de moins" },
+  { id: "camp-15", icon: "", name: "Sommet des 15", desc: "15 kilos de moins" },
   { id: "cible", icon: "🎯", name: "Dans la cible", desc: "Atteindre ton poids visé" },
 ];
 
@@ -123,7 +133,7 @@ export function questsFor({ point, acts, checkins, health, profile, today, manua
 }
 
 // Met à jour l'état sauvegardé et calcule ce qu'on affiche.
-export function updateGame({ game: prev, point, acts, checkins, health, profile, today }) {
+export function updateGame({ game: prev, point, acts, checkins, health, profile, today, food = null }) {
   const game = { days: {}, badges: {}, weeks: {}, ...(prev || {}) };
   game.days = { ...game.days };
   game.badges = { ...game.badges };
@@ -182,6 +192,13 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
     longue: acts.some((a) => a.durationMin >= 180),
     "semaine-pleine": Object.keys(game.weeks).length > 0,
     regulier: streaks.regularWeeks >= 4,
+    "ravito-1": !!food && food.serie + food.xp > 0,
+    "ravito-7": food?.serie >= 7,
+    "ravito-30": food?.serie >= 30,
+    oeil: food?.photos >= 20,
+    costaud: food?.protJours >= 10,
+    mur: food?.murs >= 1,
+    ...Object.fromEntries([1, 5, 10, 15].map((n) => [`camp-${n}`, food?.camps >= n])),
     "moins-1": firstW && curW && firstW - curW >= 1,
     "moins-3": firstW && curW && firstW - curW >= 3,
     cible: profile.goal?.targetWeight && curW && curW <= Number(profile.goal.targetWeight),
@@ -193,7 +210,8 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
   const questXp = { checkin: XP.checkin, session: XP.session, bonus: XP.bonus };
   const xp = days.reduce((s, [, d]) => s + (d.done || []).reduce((t, id) => t + (questXp[id] || 0), 0) + ((d.done || []).length >= 3 ? XP.perfect : 0), 0)
     + Object.keys(game.weeks).length * XP.week
-    + Object.keys(game.badges).length * XP.badge;
+    + Object.keys(game.badges).length * XP.badge
+    + (food?.xp || 0);
   const prevXp = prev?.xp || 0;
   game.xp = xp;
 

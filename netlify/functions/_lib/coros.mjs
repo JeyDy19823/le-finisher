@@ -143,6 +143,7 @@ export function parseSportRecords(text) {
     const dist = g(/Distance:\s*([\d.]+)\s*km/);
     const dur = g(/Duration:\s*([\d:]+)/);
     const hr = g(/Avg HR:\s*(\d+)/);
+    const cal = g(/Calories:\s*([\d.,]+)/);
     const label = g(/LabelId:\s*(\d+)/);
     out.push({
       id: `coros-${label || start || out.length}`,
@@ -156,6 +157,7 @@ export function parseSportRecords(text) {
       distanceKm: dist ? Number(dist) : 0,
       avgHr: hr ? Number(hr) : null,
       elevation: 0,
+      kcal: cal ? Number(cal.replace(/[.,]/g, "")) : null,
       hour: start ? parseInt(new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(new Date(Number(start) * 1000)), 10) : null,
     });
   }

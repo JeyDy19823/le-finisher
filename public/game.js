@@ -2,8 +2,8 @@
 // app.js fournit les données (deps) ; ici on ne fait que dessiner et enregistrer les choix.
 const $ = (s, r = document) => r.querySelector(s);
 const all = (s, f) => document.querySelectorAll(s).forEach(f);
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const wait = (ms) => new Promise((r) => setTimeout(r, calm ? 0 : ms));
+export const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const wait = (ms) => new Promise((r) => setTimeout(r, calm ? 0 : ms));
 const FONT = `font-family="'Barlow Condensed',sans-serif" font-weight="700"`;
 export const BIBS = { "#ff6a3d": "Orange", "#ffe2b8": "Sable", "#8fd0c0": "Menthe", "#c9a7e8": "Lilas" };
 const LAMP = { vert: "#4cc38a", orange: "#f2a541", rouge: "#e8513f" };
@@ -143,7 +143,7 @@ function dock() {
   }
   $("#more").onclick = () => D.go("detail");
 }
-function hold(b, done) {
+export function hold(b, done) {
   let t0 = 0, raf;
   const bar = b.querySelector("i");
   const tick = (t) => { if (!t0) return; const k = Math.min(1, (t - t0) / 800); bar.style.width = k * 100 + "%"; if (k < 1) raf = requestAnimationFrame(tick); else { t0 = 0; b.disabled = true; done(b); } };
@@ -154,6 +154,19 @@ function hold(b, done) {
   b.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); start(); } };
   b.onkeyup = stop; b.onblur = stop;
 }
+
+// ---------- Animations partagées ----------
+// Compteur qui défile jusqu'à la valeur, et éclats lancés depuis un élément.
+export function count(el, from, to, fmt = (x) => x) {
+  if (!el) return; if (calm || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), id = (el._c = {}); const step = (t) => { if (el._c !== id) return; const k = Math.min(1, (t - t0) / 700), z = 1 - (1 - k) ** 3; el.textContent = fmt(Math.round(from + (to - from) * z)); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+}
+export function burst(el) {
+  if (calm || !el) return; const r = el.getBoundingClientRect(), b = document.createElement("div"); b.className = "eclats"; b.style.left = `${r.left + r.width / 2}px`; b.style.top = `${r.top + Math.min(r.height / 2, 220)}px`;
+  b.innerHTML = Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * 6.283 + Math.random() * 0.3, d = 90 + Math.random() * 170; return `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d - 60}px;--r:${Math.random() * 720 - 360}deg;background:${["#ff6a3d", "#ffc48a", "#fff", "#8fd0c0", "#c9a7e8"][i % 5]};animation-delay:${Math.random() * 90}ms"></i>`; }).join(""); document.body.appendChild(b); setTimeout(() => b.remove(), 1500);
+}
+export const overlay = (html, bg) => screen(html, bg);
+export const shut = () => close();
 
 // ---------- Départ du matin ----------
 const LABEL = { vert: "Feu vert", orange: "Feu orange", rouge: "Feu rouge", inconnu: "Pas encore de feu" };
@@ -237,7 +250,7 @@ function choose() {
 
 async function validate(b) {
   try { await D.api("/quest", { method: "POST", body: { action: "session" } }); } catch (e) { D.toast(e.message); return dock(); }
-  navigator.vibrate?.(40);
+  navigator.vibrate?.(40); burst(b);
   const from = shown, next = D.fresh().catch((e) => { D.toast(e.message); return null; });
   $("#dock").hidden = true;
   const man = $("#man");
@@ -266,11 +279,14 @@ const ART = {
   hyrox: P("M30 50h40") + P("M30 36v28M70 36v28", OR, 8) + P("M21 42v16M79 42v16", SA, 6), "leve-tot": P("M20 66h60") + F("M32 60a18 18 0 0 1 36 0z", OR) + P("M50 26v8M27 36l5 5M73 36l-5 5", SA), noctambule: F("M60 26a25 25 0 1 0 14 38 21 21 0 0 1-14-38z", SA),
   semi: num("21", 42) + P("M32 74h36", "#fff"), marathon: num("42", 42) + P("M32 74h36", OR), centurion: num("100", 34) + `<circle cx="38" cy="75" r="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="62" cy="75" r="6" fill="none" stroke="#fff" stroke-width="3"/>`,
   poisson: P("M20 40q7-8 15 0t15 0 15 0 15 0") + P("M20 53q7-8 15 0t15 0 15 0 15 0", SA) + P("M20 66q7-8 15 0t15 0 15 0 15 0", OR), longue: F("M34 26h32L50 50z", SA) + F("M34 74h32L50 50z", OR), "semaine-pleine": Array.from({ length: 7 }, (_, i) => F(`M${22 + i * 8.4} ${66 - i * 4}h5v${8 + i * 4}h-5z`, i > 4 ? OR : SA)).join(""),
-  regulier: P("M28 34h44M28 47h44M28 60h44M28 73h44", SA, 6), "moins-1": P("M50 28v36M36 52l14 14 14-14", SA, 7), "moins-3": P("M36 28v34M24 51l12 12 12-12", SA, 6) + P("M64 36v34M52 59l12 12 12-12", OR, 6), cible: `<circle cx="50" cy="50" r="23" fill="none" stroke="${SA}" stroke-width="5"/>` + O(50, 50, 9),
+  regulier: P("M28 34h44M28 47h44M28 60h44M28 73h44", SA, 6), "moins-1": P("M50 28v36M36 52l14 14 14-14", SA, 7), "moins-3": P("M36 28v34M24 51l12 12 12-12", SA, 6) + P("M64 36v34M52 59l12 12 12-12", OR, 6), "ravito-1": P("M34 28v18q0 8 7 8v22M41 28v18M48 28v18q0 8-7 8M64 28q-8 6-8 20h8zM64 28v48", SA, 4.5), "ravito-7": num(7, 40) + P("M30 74q20 10 40 0", OR), "ravito-30": num(30) + P("M30 74q20 10 40 0", OR),
+  oeil: P("M20 50q30-34 60 0-30 34-60 0z", SA) + O(50, 50, 10), costaud: P("M28 62q-2-22 12-34l8 6-6 12q22-8 30 10-6 18-26 16z", SA), mur: F("M24 62h24v12H24zM52 62h24v12H52z", SA) + F("M38 46h24v12H38z", OR) + P("M30 40l-6-10M50 36V24M70 40l6-10", "#fff", 4),
+  ...Object.fromEntries([1, 5, 10, 15].map((n) => [`camp-${n}`, F("M20 74l30-42 30 42z", n === 15 ? OR : "#96495f") + `<text x="50" y="72" text-anchor="middle" ${FONT} font-size="26" fill="#fff">${n}</text>`])),
+  cible: `<circle cx="50" cy="50" r="23" fill="none" stroke="${SA}" stroke-width="5"/>` + O(50, 50, 9),
   "etape-5": num(5, 46), "etape-10": num(10), "etape-25": num(25), "etape-50": num(50), "etape-100": num(100, 36), sommet: O(50, 44, 19) + F("M12 76l27-31 12 12 12-12 25 31z"), cordee: O(32, 62, 7, SA) + O(50, 48, 7, "#fff") + O(68, 34, 7, OR) + P("M37 58l8-6M55 44l8-6", "#fff", 3),
 };
 export const patch = (id, on = true) => `<svg viewBox="0 0 100 100" aria-hidden="true" ${on ? "" : `class="dim"`}><path d="M50 3l41 23v48L50 97 9 74V26z" fill="${on ? "#5b2f52" : "#2b1e3a"}" stroke="${on ? "#ffc48a" : "#8d779c"}" stroke-width="4"/>${on ? `<path d="M50 10l35 19.5v41L50 90 15 70.5v-41z" fill="none" stroke="#ffc48a" stroke-width="1.5" stroke-dasharray="4 3"/>` : ""}${ART[id] || ""}</svg>`;
-function wins() {
+export function wins() {
   const g = D.data()?.game;
   if (!g) return;
   const list = g.newly || [];
@@ -282,6 +298,7 @@ function wins() {
   const one = (i) => {
     const b = many ? null : list[i];
     screen(`<div class="win">${many ? `<div class="multi">${list.slice(0, 9).map((x) => patch(x.id)).join("")}</div><h1>${list.length} écussons gagnés</h1><p>${D.esc(list.map((x) => x.name).join(", "))}.</p>` : `${patch(b.id)}<h1>${D.esc(b.name)}</h1><p>${D.esc(b.desc || "Bien joué")}. L'écusson rejoint ta collection.</p>`}</div><div class="foot"><button class="cta light" id="ok">Continuer</button></div>`, "#96495f");
+    burst($("#play .win"));
     $("#ok").onclick = () => (!many && list[i + 1] ? one(i + 1) : close());
   };
   one(0);

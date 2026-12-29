@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import { dailyPoint, addDays, isoDay } from "../netlify/functions/_lib/engine.mjs";
 import { updateGame } from "../netlify/functions/_lib/game.mjs";
+import * as N from "../public/nutrition.js";
+import { ALIMENTS, portion } from "../public/aliments.js";
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -60,7 +62,14 @@ for (let i = 30; i >= 1; i--) { // historique de jeu crédible
   game = game || { days: {}, badges: {}, weeks: {} };
   game.days[d] = { done: rnd() < 0.7 ? ["checkin", "session", "bonus"] : ["checkin", "session"], manual: { declared: rnd() < 0.6 }, score: Math.round(58 + rnd() * 28) };
 }
-const g = updateGame({ game, point, acts, checkins, health, profile, today });
+// Journal nutrition : dix jours tenus, et une journée d'hier avec une grosse séance.
+const weight = point.weight.points.at(-1).avg7, food = structuredClone(N.VIDE), jours = [["matin", "Skyr nature", 200], ["matin", "Flocons d'avoine", 70], ["matin", "Banane", 120], ["midi", "Blanc de poulet cuit", 180], ["midi", "Riz blanc cuit", 260], ["midi", "Brocoli", 220], ["midi", "Huile d'olive", 10], ["gouter", "Amandes, noix, noisettes", 30], ["soir", "Saumon", 150], ["soir", "Pommes de terre vapeur", 300], ["soir", "Haricots verts", 220]];
+const mange = (list, d, k) => list.forEach(([slot, n, q], i) => N.agir(food, { type: "repas", id: `${d}-${i}`, slot, items: [portion(ALIMENTS.find((a) => a.n === n), q * k)] }, { today: d, poids: weight, sexe: "m", hier: 500 }));
+N.agir(food, { type: "setup", setup: { taille: 181, naissance: 1988, depart: 84.6, cible: 78, vie: "assis", deficit: 500 } }, { today: addDays(today, -12), poids: 84, sexe: "m" });
+for (let i = 10; i >= 1; i--) mange(i % 4 === 2 ? jours.slice(0, 8) : jours, addDays(today, -i), 1.05);
+mange(jours.slice(0, 3), today, 1);
+const burn = { hier: 745, ajd: 0 };
+const g = updateGame({ food: N.stats(food, today), game, point, acts, checkins, health, profile, today });
 g.view.xpGained = 0; g.view.newly = []; g.view.levelUp = false;
 // Les trois issues possibles du matin, calculées par le vrai moteur.
 const bad = { ...health, hrv: { ...health.hrv, value: 38 }, sleep: { score: 41, duration: "4h 50min" }, recovery: { percent: 35 } };
@@ -75,7 +84,8 @@ const demo = {
   variants,
   generatedFor: today,
   me: { id: "demo", profile, onboarded: true, strava: { connected: false }, coros: { connected: true, region: "eu" }, checkins, stravaAvailable: true, aiAvailable: false, inviteRequired: true },
-  point: { point, game: g.view, health, errors: [], sources: { strava: false, coros: true } },
+  assiette: { plat: "Exemple : poulet, riz et brocoli", items: [["Blanc de poulet cuit", 150], ["Riz blanc cuit", 190], ["Brocoli", 160], ["Huile d'olive", 8]].map(([n, q]) => portion(ALIMENTS.find((a) => a.n === n), q)), confiance: "haute", doute: "En démo, ta photo n'est pas analysée : voici un résultat d'exemple." },
+  point: { food, burn, point, game: g.view, health, errors: [], sources: { strava: false, coros: true } },
   vestiaire: { enabled: true, members: [
     { id: "a", name: "Alex", me: true, stages: 2, streak: 12, pushedBy: ["Sarah"] }, { id: "b", name: "Sarah", stages: 4, streak: 21, color: "#c9a7e8" },
     { id: "c", name: "Mehdi", stages: 3, streak: 5, color: "#ffe2b8" }, { id: "d", name: "Tom", stages: 1, streak: 2, color: "#8fd0c0" },

@@ -28,12 +28,22 @@ L'inscription tient en deux questions (prénom et sports, objectif) puis le choi
 
 ## Le jeu
 
-Quatre onglets : Parcours, Stats, Cordée, Moi. Le code est dans `public/game.js`, le reste (objectif, réglages) s'ouvre depuis Moi.
+Cinq onglets : Parcours, Ravito, Stats, Cordée, Moi. Le code est dans `public/game.js`, le reste (objectif, réglages) s'ouvre depuis Moi.
 
 - Parcours : une étape par jour où la séance est validée. Un jour de feu rouge, récupérer vaut aussi une étape. Le parcours est le mois en cours : le numéro de l'étape est le jour du mois, le sommet le dernier jour. Un jour manqué reste vide. Le décor suit la saison (hiver dès le 1er décembre) et le temps varie d'un jour à l'autre. La séance du jour repérée par la montre attend la validation à la main ; une séance repérée un jour passé compte d'office.
 - Matin : trois questions (nuit, jambes, tête), le feu calculé par le moteur, puis le choix de la séance. Les jambes renseignent la fatigue et les courbatures.
 - Cordée : sur inscription volontaire. Pour respecter Strava, elle ne montre que du déclaratif (étapes validées à la main, série de ressentis), le prénom et la couleur. Objectif commun : 5 étapes par personne et par semaine. Un encouragement par personne et par jour.
 - Moi : forme des 14 derniers matins, écussons, couleur de dossard, niveau.
+
+## Ravito (nutrition)
+
+Calculs dans `public/nutrition.js` (partagés avec le serveur), aliments dans `public/aliments.js`, écran dans `public/ravito.js`.
+
+- Budget du jour : métabolisme de base (Mifflin-St Jeor) x activité de la journée, plus 85 % du sport de la veille, moins le déficit visé.
+- Garde-fous : jamais sous le métabolisme de base ni sous 1500 kcal (homme) ou 1200 kcal (femme) ; déficit réduit après une grosse séance ou un feu rouge, coupé en semaine de course ; adultes seulement ; option sans déficit. Manger trop peu ne rapporte rien.
+- Photo : réduite sur le téléphone, envoyée à Claude, jamais conservée, 15 par jour et par personne. Les grammes se corrigent avant d'ajouter.
+- Jeu : trois anneaux, un défi par jour, un mur de 15 briques par semaine, un camp par kilo. Un camp demande trois pesées en 7 jours.
+- Les calories Strava sont lues à l'ouverture, ni stockées ni envoyées à l'IA.
 
 ## Connexions par utilisateur
 
@@ -68,7 +78,7 @@ Le stockage (Netlify Blobs) est activé automatiquement, il n'y a pas de base de
 | STRAVA_CLIENT_ID | pour Strava | Identifiant de l'app Strava (voir plus bas). |
 | STRAVA_CLIENT_SECRET | pour Strava | Secret de l'app Strava. |
 | INVITE_CODE | conseillé | Code à donner à tes potes. Sans lui, n'importe qui trouvant l'URL peut créer un compte et prendre une des places Strava. |
-| ANTHROPIC_API_KEY | non | Active le coach IA (clé sur console.anthropic.com). |
+| ANTHROPIC_API_KEY | non | Active le coach IA et la photo d'assiette. Sur les offres Netlify à crédits, l'AI Gateway la fournit toute seule (avec ANTHROPIC_BASE_URL) après une mise en production ; sinon, clé sur console.anthropic.com. |
 | ANTHROPIC_MODEL | non | Modèle utilisé, par défaut claude-sonnet-5-5. |
 
 Redéployer après avoir ajouté les variables.

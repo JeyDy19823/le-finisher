@@ -1,5 +1,7 @@
 import { lineChart, stackedBars, heatmap, gauge } from "/charts.js";
 import * as play from "/game.js";
+import * as ravito from "/ravito.js";
+import * as N from "/nutrition.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
@@ -64,8 +66,8 @@ async function boot() {
   if (params.get("connecte")) offerInstall();
 }
 
-// Quatre onglets ; le reste s'ouvre depuis « Moi » avec un bouton retour.
-const TABS = { today: "today", dash: "dash", game: "game", me: "me", detail: "today" };
+// Cinq onglets ; le reste s'ouvre depuis « Moi » avec un bouton retour.
+const TABS = { today: "today", ravito: "ravito", dash: "dash", game: "game", me: "me", detail: "today" };
 function showTabs() {
   $("#tabs").hidden = false;
   for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => go(b.dataset.view);
@@ -80,8 +82,12 @@ function go(v) {
   $("#refresh").hidden = !["detail", "goal"].includes(v);
   $("#back").hidden = main;
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-current", String(b.dataset.view === (TABS[v] || "me")));
+  const i = [...document.querySelectorAll("#tabs button")].findIndex((b) => b.dataset.view === (TABS[v] || "me"));
+  $("#tabs").style.setProperty("--i", i);
+  // Le contenu monte en cascade quand on change d'écran, pas à chaque mise à jour.
+  app.classList.add("entre"); clearTimeout(go.t); go.t = setTimeout(() => app.classList.remove("entre"), 1200);
   window.scrollTo(0, 0);
-  ({ today: play.renderMap, game: play.renderTeam, me: play.renderMe, detail: renderDetail, dash: renderDash, goal: renderGoal, settings: renderSettings })[v]();
+  ({ ravito: ravito.render, today: play.renderMap, game: play.renderTeam, me: play.renderMe, detail: renderDetail, dash: renderDash, goal: renderGoal, settings: renderSettings })[v]();
 }
 async function loadPoint(force) {
   if (data && (!force || demo)) return data;
@@ -89,13 +95,14 @@ async function loadPoint(force) {
   for (const err of data.errors || []) toast(`${err.source === "strava" ? "Strava" : "COROS"} : ${err.message}`);
   return data;
 }
-play.init({ esc, api, toast, app, me: () => me, setMe: (m) => (me = m), data: () => data, load: () => loadPoint(), fresh: () => loadPoint(true), demo: () => demo, go, is: (v) => view === v, invite: () => shareInvite() });
+const deps = { esc, api, toast, app, me: () => me, setMe: (m) => (me = m), data: () => data, load: () => loadPoint(), fresh: () => loadPoint(true), demo: () => demo, go, is: (v) => view === v, invite: () => shareInvite(), wins: play.wins };
+play.init(deps); ravito.init(deps);
 window.addEventListener("resize", () => play.resize());
 // L'appli reste ouverte la nuit : au réveil, on repart sur la nouvelle journée.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || demo || !data || !me?.onboarded) return;
   const today = new Date().toLocaleDateString("fr-CA", { timeZone: me.profile.tz || undefined });
-  if (data.point.today !== today && ["today", "dash", "me", "detail"].includes(view) && !document.querySelector("#play:not([hidden])")) { data = null; go(view); }
+  if (data.point.today !== today && ["today", "dash", "me", "detail", "ravito"].includes(view) && !document.querySelector("#play:not([hidden])")) { data = null; go(view); }
 });
 
 // ---------- Accueil, démo et accès ----------
@@ -187,6 +194,8 @@ function demoApi(path, body) {
   if (path === "/me") return me;
   if (path === "/point") return data;
   if (path === "/cheer") return { ok: true };
+  if (path === "/food") { const f = structuredClone(data.food), err = N.agir(f, body.action, { today, sexe: "m", ...body.ctx }); if (err) throw new Error(err); return { food: f }; }
+  if (path === "/food/photo") return demo.assiette;
   if (path === "/color") { me.profile.color = body.color; return me; }
   if (path === "/checkin") {
     const c = { ...(me.checkins[today] || {}), ...body.checkin };
