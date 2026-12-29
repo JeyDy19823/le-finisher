@@ -177,7 +177,7 @@ function renderAuth(inviteRequired, stravaAvailable) {
 async function startDemo() {
   try { demo = await (await fetch("/demo.json")).json(); } catch { return toast("Démo indisponible"); }
   me = demo.me; data = demo.point;
-  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; if (st.validated) { st.count--; st.month.done = st.month.done.filter((x) => x !== st.month.day); } st.pick = null; st.validated = false; };
+  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; if (st.validated) { st.count--; st.month.done = st.month.done.filter((x) => x !== st.month.day); } st.pick = null; st.validated = false; st.balai.lead = st.balai.before; Object.assign(data.game.descente, { best: 0, left: 3 }); const moi = demo.vestiaire.members.find((m) => m.me); moi.run = 0; };
   document.body.classList.remove("landing");
   document.body.classList.add("demo");
   const bar = document.createElement("div");
@@ -208,9 +208,13 @@ function demoApi(path, body) {
     return { checkins: me.checkins };
   }
   if (path === "/quest" && body.action === "pick") return { ok: true };
+  if (path === "/quest" && body.action === "descente") {
+    const r = g.descente, moi = demo.vestiaire.members.find((m) => m.me), avant = r.record; r.left--; r.best = moi.run = Math.max(r.best, body.s); r.record = Math.max(avant, body.s);
+    return { score: body.s, best: r.best, left: r.left, record: body.s > avant, precedent: avant };
+  }
   if (path === "/quest" && body.action === "session") {
     const st = g.stage, mine = demo.vestiaire.members.find((m) => m.me);
-    st.count++; st.validated = true; st.month.done.push(st.month.day); mine.stages++; demo.vestiaire.group.done++;
+    st.count++; st.validated = true; st.balai.lead = Math.min(5, st.balai.before + 1); g.gear.forEach((x) => (x.on = st.count >= x.at)); st.month.done.push(st.month.day); mine.stages++; demo.vestiaire.group.done++;
     demo.vestiaire.members.sort((a, b) => b.stages - a.stages);
     const id = { 5: "etape-5", 10: "etape-10", 25: "etape-25", 50: "etape-50", 100: "etape-100" }[st.count];
     const b = g.badges.find((x) => x.id === id);

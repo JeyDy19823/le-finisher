@@ -3,7 +3,7 @@ import { ensureSecret, appConfig, saveAppConfig, users, db, sessionCookie, clear
 import * as strava from "./_lib/strava.mjs";
 import { COROS_REGIONS, registerClient, authorizeUrl as corosAuthUrl, exchangeCode as corosExchange, refreshToken as corosRefresh, CorosMcp, fetchCorosData } from "./_lib/coros.mjs";
 import { dailyPoint, normalizeStrava, GOALS, isoDay, addDays, dedupe } from "./_lib/engine.mjs";
-import { updateGame, vestiairePoints } from "./_lib/game.mjs";
+import { updateGame, vestiairePoints, noterDescente } from "./_lib/game.mjs";
 import * as N from "../../public/nutrition.js";
 import { parsePayload, mergePhone, phoneHealth, phoneWeights } from "./_lib/phone.mjs";
 
@@ -349,6 +349,13 @@ export default async (req) => {
     if (path === "/quest" && method === "POST") {
       const today = todayIn(u.profile?.tz);
       const game = u.game || { days: {}, badges: {}, weeks: {} };
+      if (body.action === "descente") {
+        const r = noterDescente(game, today, body);
+        if (r.error) return json({ error: r.error }, 400);
+        u.game = r.game;
+        await users.save(u);
+        return json(r.out);
+      }
       const day = { ...(game.days?.[today] || {}) };
       day.manual = { ...(day.manual || {}) };
       if (body.action === "session") { day.manual.session = true; day.manual.declared = true; }

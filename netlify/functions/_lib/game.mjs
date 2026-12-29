@@ -58,6 +58,9 @@ export const BADGES = [
   { id: "camp-5", icon: "", name: "Camp 5", desc: "5 kilos de moins" },
   { id: "camp-10", icon: "", name: "Camp 10", desc: "10 kilos de moins" },
   { id: "camp-15", icon: "", name: "Sommet des 15", desc: "15 kilos de moins" },
+  { id: "mille", icon: "", name: "Mille mètres", desc: "1 000 m dans une descente" },
+  { id: "chamois", icon: "", name: "Chamois", desc: "2 000 m dans une descente" },
+  { id: "echappee", icon: "", name: "L'échappée", desc: "Prendre 5 étapes d'avance sur le serre-file" },
   { id: "cible", icon: "🎯", name: "Dans la cible", desc: "Atteindre ton poids visé" },
 ];
 
@@ -70,6 +73,46 @@ const lastOfMonth = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(i
 // Le parcours, c'est le mois en cours : l'étape 23 est le 23 du mois, le sommet le dernier jour.
 export function monthStages(days, today) {
   return { day: Number(today.slice(8)), last: lastOfMonth(today), done: stageDays(days, today).filter((d) => d.slice(0, 7) === today.slice(0, 7)).map((d) => Number(d.slice(8))).sort((a, b) => a - b) };
+}
+
+// Le serre-file ferme la marche : une étape validée t'éloigne de lui, un jour sans étape le rapproche.
+// S'il te reprend, on repart avec trois étapes d'avance. On compte depuis l'arrivée du joueur dans le mois.
+export const AVANCE = { depart: 3, max: 5 };
+export function serreFile(days, today) {
+  const month = today.slice(0, 7), done = new Set(stageDays(days, today));
+  const first = Object.keys(days || {}).filter((d) => d.slice(0, 7) === month && d <= today).sort()[0] || today;
+  let lead = AVANCE.depart, caught = false;
+  for (let d = first; d < today; d = addDays(d, 1)) {
+    caught = false;
+    if (done.has(d)) lead = Math.min(AVANCE.max, lead + 1);
+    else if (--lead <= 0) { lead = AVANCE.depart; caught = true; }
+  }
+  const before = lead;
+  if (done.has(today)) lead = Math.min(AVANCE.max, lead + 1);
+  return { lead, before, caught };
+}
+
+// L'équipement se gagne avec les étapes et sert dans la descente.
+export const GEAR = [
+  { id: "chaussures", at: 1, name: "Chaussures de trail", desc: "Départ 100 m plus bas" },
+  { id: "gourde", at: 3, name: "Gourde", desc: "Une chute de plus encaissée" },
+  { id: "batons", at: 7, name: "Bâtons", desc: "Double saut" },
+  { id: "frontale", at: 14, name: "Frontale", desc: "Balises doublées la nuit" },
+  { id: "cape", at: 25, name: "Cape", desc: "Reste appuyé pour planer" },
+  { id: "dossard", at: 45, name: "Dossard d'or", desc: "Score augmenté de 20 %" },
+];
+
+// La descente : trois essais par jour, une fois l'étape validée. On garde le meilleur.
+export const ESSAIS = 3;
+const descenteXp = (r) => (r ? Math.min(30, Math.floor((r.s || 0) / 50)) : 0);
+export function noterDescente(game, today, { m, b, s }) {
+  const day = { ...(game.days?.[today] || {}) }, n = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+  if (!day.manual?.session) return { error: "Valide d'abord ton étape du jour" };
+  const run = day.run || { s: 0, m: 0, n: 0 };
+  if (run.n >= ESSAIS) return { error: "Tes trois essais du jour sont faits" };
+  const metres = n(m, 9999), score = Math.min(n(s, 99999), Math.round((metres + n(b, 2000) * 100) * 1.2)), record = game.record?.s || 0;
+  day.run = { s: Math.max(run.s, score), m: Math.max(run.m, metres), n: run.n + 1 };
+  return { game: { ...game, days: { ...(game.days || {}), [today]: day }, record: { s: Math.max(record, score), m: Math.max(game.record?.m || 0, metres) } }, out: { score, best: day.run.s, left: ESSAIS - day.run.n, record: score > record, precedent: record } };
 }
 
 export function levelFor(xp) {
@@ -165,7 +208,7 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
     regularWeeks: regularWeeks(acts, today),
   };
 
-  const count = stageCount(game.days, today);
+  const count = stageCount(game.days, today), balai = serreFile(game.days, today);
 
   // Badges (une fois gagné, un badge reste acquis).
   const recent = (n) => acts.filter((a) => daysBetween(a.date, today) >= 0 && daysBetween(a.date, today) < n);
@@ -198,6 +241,9 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
     oeil: food?.photos >= 20,
     costaud: food?.protJours >= 10,
     mur: food?.murs >= 1,
+    mille: game.record?.m >= 1000,
+    chamois: game.record?.m >= 2000,
+    echappee: balai.lead >= AVANCE.max,
     ...Object.fromEntries([1, 5, 10, 15].map((n) => [`camp-${n}`, food?.camps >= n])),
     "moins-1": firstW && curW && firstW - curW >= 1,
     "moins-3": firstW && curW && firstW - curW >= 3,
@@ -208,7 +254,7 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
 
   // XP total.
   const questXp = { checkin: XP.checkin, session: XP.session, bonus: XP.bonus };
-  const xp = days.reduce((s, [, d]) => s + (d.done || []).reduce((t, id) => t + (questXp[id] || 0), 0) + ((d.done || []).length >= 3 ? XP.perfect : 0), 0)
+  const xp = days.reduce((s, [, d]) => s + (d.done || []).reduce((t, id) => t + (questXp[id] || 0), 0) + ((d.done || []).length >= 3 ? XP.perfect : 0) + descenteXp(d.run), 0)
     + Object.keys(game.weeks).length * XP.week
     + Object.keys(game.badges).length * XP.badge
     + (food?.xp || 0);
@@ -224,7 +270,12 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
       declared: !!manual.declared,
       stage: {
         count, month: monthStages(game.days, today), badgesAt: Object.keys(STAGE_BADGES).map(Number),
-        validated: !!manual.session, detected: day.done.includes("session") && !manual.session, pick: day.pick || null,
+        validated: !!manual.session, detected: day.done.includes("session") && !manual.session, pick: day.pick || null, balai,
+      },
+      gear: GEAR.map((x) => ({ ...x, on: count >= x.at })),
+      descente: {
+        best: day.run?.s || 0, left: ESSAIS - (day.run?.n || 0), record: game.record?.s || 0,
+        avance: [["Départ", 2], ...(count >= 3 ? [["Gourde", 1]] : []), ...(food?.serie >= 3 ? [["Trois jours de repas notés", 1]] : []), ...(balai.lead >= AVANCE.max ? [["Serre-file distancé", 1]] : [])],
       },
       history: Object.entries(game.days).filter(([d, x]) => d <= today && x.score != null).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14).map(([date, x]) => ({ date, score: x.score, level: x.level })),
       weekly,
@@ -241,7 +292,8 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
 export function vestiairePoints(user, today) {
   const wk = monday(today);
   let pts = 0, stages = 0;
+  const run = user.game?.days?.[today]?.run?.s || 0; // score du jeu, pas une donnée de sport
   for (const [date, c] of Object.entries(user.checkins || {})) if (date >= wk && date <= today && Object.keys(c).length) pts += 10;
   for (const [date, d] of Object.entries(user.game?.days || {})) if (date >= wk && date <= today && d.manual?.declared) { pts += 20; stages++; }
-  return { points: pts, stages, streak: checkinStreak(user.checkins || {}, today) };
+  return { points: pts, stages, run, streak: checkinStreak(user.checkins || {}, today) };
 }

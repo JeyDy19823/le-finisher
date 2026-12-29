@@ -35,6 +35,11 @@ Cinq onglets : Parcours, Ravito, Stats, Cordée, Moi. Le code est dans `public/g
 - Cordée : sur inscription volontaire. Pour respecter Strava, elle ne montre que du déclaratif (étapes validées à la main, série de ressentis), le prénom et la couleur. Objectif commun : 5 étapes par personne et par semaine. Un encouragement par personne et par jour.
 - Moi : forme des 14 derniers matins, écussons, couleur de dossard, niveau.
 
+- Serre-file : 3 étapes d'avance au départ, une de plus par étape validée (5 au plus), une de moins par jour manqué. À zéro il te reprend et on repart à 3.
+- La descente (`public/course.js`) : trois essais par jour une fois l'étape validée, tracé tiré de la date donc identique pour tous. Les règles (`partie`) sont séparées du dessin (`jouer`) et testées avec un coureur automatique. Le score du jour est visible par la cordée : c'est un score de jeu, aucune donnée de sport.
+- Équipement : gagné à 1, 3, 7, 14, 25 et 45 étapes, visible sur le coureur (`public/coureur.js`) et utile dans la descente.
+- Le ciel suit l'heure réelle (aube, jour, soir, nuit) en plus de la saison.
+
 ## Ravito (nutrition)
 
 Calculs dans `public/nutrition.js` (partagés avec le serveur), aliments dans `public/aliments.js`, écran dans `public/ravito.js`.
