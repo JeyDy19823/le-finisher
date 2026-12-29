@@ -88,7 +88,7 @@ assert.equal((await act({ type: "eau", n: 1 })).status, 400);
 const st0 = await act({ type: "setup", setup: { taille: 180, naissance: 1982, depart: 88.4, cible: 73.4, vie: "assis", deficit: 1000 } }); assert.equal(st0.status, 200, JSON.stringify(st0.j));
 assert.equal((await call("/me")).j.profile.goal.targetWeight, 73.4);
 photoReply = 'Voici : {"plat":"Poulet riz","items":[{"n":"<b>Poulet</b>","g":150,"kcal":240,"prot":45,"glu":0,"lip":5,"fib":0,"suc":0,"sat":1,"leg":false},{"n":"Brocoli","g":160,"kcal":"52","prot":4,"leg":true},{"n":"Vide","g":0,"kcal":99999}],"confiance":"haute","doute":""}';
-const ph0 = await call("/food/photo", { method: "POST", body: { image: "/9j/" + "A".repeat(400), note: "sans sauce" } }); assert.equal(ph0.status, 200); assert.equal(ph0.j.items.length, 2); assert.equal(ph0.j.items[1].kcal, 52);
+const ph0 = await call("/food/photo", { method: "POST", body: { image: "/9j/" + "A".repeat(400), note: "sans sauce" } }); assert.equal(ph0.status, 200); assert.equal(ph0.j.items.length, 2); assert.equal(ph0.j.items[1].kcal, 48, "valeurs recalées sur la table Ciqual");
 assert.ok(!/Jeremy|88\.4|strava/i.test(JSON.stringify(photoSent)), "donnée personnelle envoyée avec la photo"); assert.equal((await call("/food/photo", { method: "POST", body: { image: "<svg>" } })).status, 400);
 photoReply = "désolé"; assert.equal((await call("/food/photo", { method: "POST", body: { image: "/9j/AAAA" } })).status, 500);
 const m1 = await act({ type: "repas", slot: "midi", src: "photo", items: ph0.j.items }); assert.equal(m1.j.food.days[today].meals.length, 1); assert.ok(m1.j.food.days[today].plan.kcal > 1700);

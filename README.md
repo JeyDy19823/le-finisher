@@ -28,15 +28,17 @@ L'inscription tient en deux questions (prénom et sports, objectif) puis le choi
 
 ## Le jeu
 
-Cinq onglets : Parcours, Ravito, Stats, Cordée, Moi. Le code est dans `public/game.js`, le reste (objectif, réglages) s'ouvre depuis Moi.
+Cinq onglets : Parcours, Ravito, Jeu, Stats, Moi. Le code est dans `public/game.js`, le reste (objectif, réglages) s'ouvre depuis Moi.
 
 - Parcours : une étape par jour où la séance est validée. Un jour de feu rouge, récupérer vaut aussi une étape. Le parcours est le mois en cours : le numéro de l'étape est le jour du mois, le sommet le dernier jour. Un jour manqué reste vide. Le décor suit la saison (hiver dès le 1er décembre) et le temps varie d'un jour à l'autre. La séance du jour repérée par la montre attend la validation à la main ; une séance repérée un jour passé compte d'office.
 - Matin : trois questions (nuit, jambes, tête), le feu calculé par le moteur, puis le choix de la séance. Les jambes renseignent la fatigue et les courbatures.
-- Cordée : sur inscription volontaire. Pour respecter Strava, elle ne montre que du déclaratif (étapes validées à la main, série de ressentis), le prénom et la couleur. Objectif commun : 5 étapes par personne et par semaine. Un encouragement par personne et par jour.
 - Moi : forme des 14 derniers matins, écussons, couleur de dossard, niveau.
 
 - Serre-file : 3 étapes d'avance au départ, une de plus par étape validée (5 au plus), une de moins par jour manqué. À zéro il te reprend et on repart à 3.
-- La descente (`public/course.js`) : trois essais par jour une fois l'étape validée, tracé tiré de la date donc identique pour tous. Les règles (`partie`) sont séparées du dessin (`jouer`) et testées avec un coureur automatique. Le score du jour est visible par la cordée : c'est un score de jeu, aucune donnée de sport.
+- La descente (`public/course.js`) : cinq essais par jour une fois l'étape validée, tracé tiré de la date. Toucher pour sauter, glisser vers le bas pour passer sous les branches ; tremplins, turbo, aimant, bouclier. Les règles (`partie`) sont séparées du dessin (`jouer`) et testées avec un coureur automatique.
+- Onglet Jeu : trois contrats par jour, balises à dépenser dans l'atelier (quatre améliorations, trois crans), scores des sept derniers jours, look du coureur.
+- Coureur : `public/coureur.js`, squelette sur un cycle de foulée en huit temps, habillé de tracés communs au SVG et au canvas.
+- La cordée est retirée de l'écran ; les routes du serveur restent en sommeil.
 - Équipement : gagné à 1, 3, 7, 14, 25 et 45 étapes, visible sur le coureur (`public/coureur.js`) et utile dans la descente.
 - Le ciel suit l'heure réelle (aube, jour, soir, nuit) en plus de la saison.
 
@@ -49,6 +51,17 @@ Calculs dans `public/nutrition.js` (partagés avec le serveur), aliments dans `p
 - Photo : réduite sur le téléphone, envoyée à Claude, jamais conservée, 15 par jour et par personne. Les grammes se corrigent avant d'ajouter.
 - Jeu : trois anneaux, un défi par jour, un mur de 15 briques par semaine, un camp par kilo. Un camp demande trois pesées en 7 jours.
 - Les calories Strava sont lues à l'ouverture, ni stockées ni envoyées à l'IA.
+
+## Aliments
+
+- Liste courte dans `public/aliments.js`, table complète dans `public/ciqual.json` (3 222 aliments, chargée à la première recherche). Source : Anses, table Ciqual 2025, Licence Ouverte Etalab. `scripts/aliments-ciqual.py` reconstruit les deux à partir du fichier complet au format JSON (copie GitHub OlivierFitter/ciqual_2025_complete, recoupée avec flakkio-maker/easyketo-ciqual-data).
+- Photo et messages : l'IA reconnaît et pèse, les valeurs des aliments connus viennent de la table.
+
+## Le coach et ses notifications
+
+- `public/relance.js` : ce qu'il demande, quand, et ses réponses aux boutons. `public/coach.js` : la discussion. `netlify/functions/relances.mjs` : fonction planifiée toutes les 15 minutes (elle ne tourne que sur le site en production).
+- Notifications Web Push : clés créées au premier usage et gardées dans le stockage. Sur iPhone, il faut iOS 16.4 ou plus et l'appli installée sur l'écran d'accueil.
+- Un message par créneau et par jour, rien si c'est déjà noté. Message libre : lu par Claude si une clé est présente (texte, fil récent, repas du jour ; ni poids, ni budget, ni séances), 40 par jour, sinon lecture locale des aliments.
 
 ## Connexions par utilisateur
 

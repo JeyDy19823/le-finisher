@@ -70,7 +70,7 @@ for (let i = 10; i >= 1; i--) mange(i % 4 === 2 ? jours.slice(0, 8) : jours, add
 mange(jours.slice(0, 3), today, 1);
 const burn = { hier: 745, ajd: 0 };
 const g = updateGame({ food: N.stats(food, today), game, point, acts, checkins, health, profile, today });
-g.view.xpGained = 0; g.view.descente.record = 1420; g.view.newly = []; g.view.levelUp = false;
+g.view.xpGained = 0; g.view.descente.record = 1420; g.view.descente.banque = 172; g.view.descente.atelier[0].n = 1; g.view.descente.semaine.forEach((x, i) => { x.s = [640, 910, 0, 1185, 1420, 980, 0][i]; }); g.view.newly = []; g.view.levelUp = false;
 // Les trois issues possibles du matin, calculées par le vrai moteur.
 const bad = { ...health, hrv: { ...health.hrv, value: 38 }, sleep: { score: 41, duration: "4h 50min" }, recovery: { percent: 35 } };
 const morning = (h, c) => { const p = dailyPoint({ profile, activities: acts, health: h, checkins: { ...checkins, [today]: c }, today }); return { readiness: p.readiness, proposals: p.proposals }; };
@@ -86,10 +86,6 @@ const demo = {
   me: { id: "demo", profile, onboarded: true, strava: { connected: false }, coros: { connected: true, region: "eu" }, checkins, stravaAvailable: true, aiAvailable: false, inviteRequired: true },
   assiette: { plat: "Exemple : poulet, riz et brocoli", items: [["Blanc de poulet cuit", 150], ["Riz blanc cuit", 190], ["Brocoli", 160], ["Huile d'olive", 8]].map(([n, q]) => portion(ALIMENTS.find((a) => a.n === n), q)), confiance: "haute", doute: "En démo, ta photo n'est pas analysée : voici un résultat d'exemple." },
   point: { food, burn, point, game: g.view, health, errors: [], sources: { strava: false, coros: true } },
-  vestiaire: { enabled: true, members: [
-    { id: "a", name: "Alex", me: true, stages: 2, streak: 12, run: 0, pushedBy: ["Sarah"] }, { id: "b", name: "Sarah", stages: 4, streak: 21, run: 1640, color: "#c9a7e8" },
-    { id: "c", name: "Mehdi", stages: 3, streak: 5, run: 1185, color: "#ffe2b8" }, { id: "d", name: "Tom", stages: 1, streak: 2, run: 720, color: "#8fd0c0" },
-  ].sort((a, b) => b.stages - a.stages), group: { done: 10, goal: 20 } },
 };
 fs.writeFileSync(new URL("../public/demo.json", import.meta.url), JSON.stringify(demo));
 console.log("demo.json :", point.readiness.score, point.readiness.label, "| niveau", g.view.level.name, g.view.level.xp, "XP | badges", g.view.badges.filter((b) => b.earned).length);

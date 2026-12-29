@@ -102,18 +102,49 @@ export const GEAR = [
   { id: "dossard", at: 45, name: "Dossard d'or", desc: "Score augmenté de 20 %" },
 ];
 
-// La descente : trois essais par jour, une fois l'étape validée. On garde le meilleur.
-export const ESSAIS = 3;
-const descenteXp = (r) => (r ? Math.min(30, Math.floor((r.s || 0) / 50)) : 0);
-export function noterDescente(game, today, { m, b, s }) {
+// La descente : cinq essais par jour, une fois l'étape validée. On garde le meilleur.
+export const ESSAIS = 5;
+const descenteXp = (r) => (r ? Math.min(30, Math.floor((r.s || 0) / 50)) + 5 * (r.payes || []).length : 0);
+// Trois contrats par jour, tirés de la date. Chacun se réussit en une seule descente.
+export const CONTRATS = [
+  { id: "balises", noms: (n) => `Ramasser ${n} balises`, buts: [40, 60, 80] }, { id: "metres", noms: (n) => `Descendre ${n} m`, buts: [500, 800, 1100] },
+  { id: "froles", noms: (n) => `Frôler ${n} obstacles`, buts: [2, 3, 5] }, { id: "saltos", noms: (n) => `Réussir ${n} saltos`, buts: [2, 3] },
+  { id: "glisses", noms: (n) => `Passer ${n} fois sous les branches`, buts: [2, 4] }, { id: "propre", noms: (n) => `Faire ${n} m sans chute`, buts: [300, 450, 600] },
+  { id: "turbos", noms: (n) => `Casser ${n} obstacles en turbo`, buts: [1, 2] },
+];
+export const PRIME = 25;
+export function contrats(today) {
+  let h = 0; for (const c of "contrat" + today) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0;
+  const r = (n) => { h = (Math.imul(h, 1103515245) + 12345) >>> 0; return (h >>> 8) % n; }, p = [...CONTRATS];
+  return [0, 1, 2].map(() => { const c = p.splice(r(p.length), 1)[0], but = c.buts[r(c.buts.length)]; return { id: c.id, but, nom: c.noms(but) }; });
+}
+// L'atelier : les balises ramassées paient des améliorations.
+export const ATELIER = [
+  { id: "aimant", nom: "Aimant", desc: "Attrape les balises de plus loin" }, { id: "detente", nom: "Détente", desc: "Saute plus haut" },
+  { id: "turbo", nom: "Turbo", desc: "Le gel énergétique dure plus longtemps" }, { id: "casque", nom: "Casque", desc: "Bouclier au départ, puis à chaque porte" },
+];
+export const PRIX = [60, 150, 320];
+export function ameliorer(game, id) {
+  if (!ATELIER.some((a) => a.id === id)) return { error: "Amélioration inconnue" };
+  const n = game.atelier?.[id] || 0, banque = game.banque || 0;
+  if (n >= PRIX.length) return { error: "Déjà au maximum" };
+  if (banque < PRIX[n]) return { error: `Il te manque ${PRIX[n] - banque} balises` };
+  return { game: { ...game, banque: banque - PRIX[n], atelier: { ...(game.atelier || {}), [id]: n + 1 } } };
+}
+export function noterDescente(game, today, corps) {
   const day = { ...(game.days?.[today] || {}) }, n = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
   if (!day.manual?.session) return { error: "Valide d'abord ton étape du jour" };
   const run = day.run || { s: 0, m: 0, n: 0 };
-  if (run.n >= ESSAIS) return { error: "Tes trois essais du jour sont faits" };
-  const metres = n(m, 9999), score = Math.min(n(s, 99999), Math.round((metres + n(b, 2000) * 100) * 1.2)), record = game.record?.s || 0;
-  day.run = { s: Math.max(run.s, score), m: Math.max(run.m, metres), n: run.n + 1 };
-  return { game: { ...game, days: { ...(game.days || {}), [today]: day }, record: { s: Math.max(record, score), m: Math.max(game.record?.m || 0, metres) } }, out: { score, best: day.run.s, left: ESSAIS - day.run.n, record: score > record, precedent: record } };
+  if (run.n >= ESSAIS) return { error: `Tes ${ESSAIS} essais du jour sont faits` };
+  const metres = n(corps.m, 9999), balises = n(corps.b, Math.min(1500, metres + 60)), score = Math.min(n(corps.s, 99999), Math.round((metres + balises * 100 + 500) * 1.2)), record = game.record?.s || 0;
+  const st = { balises, metres, froles: n(corps.froles, 300), saltos: n(corps.saltos, 200), glisses: n(corps.glisses, 200), propre: n(corps.propre, metres), turbos: n(corps.turbos, 200) };
+  const max = { ...(run.st || {}) }; for (const [k, v] of Object.entries(st)) max[k] = Math.max(max[k] || 0, v);
+  const payes = [...(run.payes || [])], gagnes = contrats(today).filter((c) => !payes.includes(c.id) && max[c.id] >= c.but); payes.push(...gagnes.map((c) => c.id));
+  const gain = balises + gagnes.length * PRIME, banque = (game.banque || 0) + gain;
+  day.run = { s: Math.max(run.s, score), m: Math.max(run.m, metres), n: run.n + 1, st: max, payes };
+  return { game: { ...game, banque, days: { ...(game.days || {}), [today]: day }, record: { s: Math.max(record, score), m: Math.max(game.record?.m || 0, metres) } }, out: { score, best: day.run.s, left: ESSAIS - day.run.n, record: score > record, precedent: record, gain, banque, contrats: gagnes.map((c) => c.nom), etat: etatContrats(day.run, today) } };
 }
+const etatContrats = (run, today) => contrats(today).map((c) => ({ ...c, fait: (run?.payes || []).includes(c.id), mieux: Math.min(c.but, run?.st?.[c.id] || 0) }));
 
 export function levelFor(xp) {
   let i = 0;
@@ -275,12 +306,15 @@ export function updateGame({ game: prev, point, acts, checkins, health, profile,
       gear: GEAR.map((x) => ({ ...x, on: count >= x.at })),
       descente: {
         best: day.run?.s || 0, left: ESSAIS - (day.run?.n || 0), record: game.record?.s || 0,
+        contrats: etatContrats(day.run, today), banque: game.banque || 0, prix: PRIX, prime: PRIME,
+        atelier: ATELIER.map((a) => ({ ...a, n: game.atelier?.[a.id] || 0 })),
+        semaine: Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i - 6); return { date: d, s: game.days[d]?.run?.s || 0 }; }),
         avance: [["Départ", 2], ...(count >= 3 ? [["Gourde", 1]] : []), ...(food?.serie >= 3 ? [["Trois jours de repas notés", 1]] : []), ...(balai.lead >= AVANCE.max ? [["Serre-file distancé", 1]] : [])],
       },
       history: Object.entries(game.days).filter(([d, x]) => d <= today && x.score != null).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14).map(([date, x]) => ({ date, score: x.score, level: x.level })),
       weekly,
       streaks,
-      badges: BADGES.map((b) => ({ ...b, earned: game.badges[b.id] || null })),
+      badges: BADGES.filter((b) => b.id !== "cordee" || game.badges.cordee).map((b) => ({ ...b, earned: game.badges[b.id] || null })),
       newly: newly.map((b) => ({ id: b.id, icon: b.icon, name: b.name, desc: b.desc })),
       xpGained: Math.max(0, xp - prevXp),
       levelUp: levelFor(xp).index > levelFor(prevXp).index && !!prev,

@@ -2,6 +2,9 @@ import { lineChart, stackedBars, heatmap, gauge } from "/charts.js";
 import * as play from "/game.js";
 import * as ravito from "/ravito.js";
 import * as N from "/nutrition.js";
+import * as coach from "/coach.js";
+import { FIL_VIDE, CRENEAUX, etat, heureLocale, message, ajoute, reponse, apresRepas } from "/relance.js";
+import { analyse } from "/aliments.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
@@ -46,6 +49,7 @@ async function boot() {
   const claim = isStandalone() && params.get("k");
   if (params.get("connecte")) toast(params.get("connecte") === "strava" ? "Strava connecté" : "COROS connecté");
   if (params.get("erreur")) toast({ strava: "Connexion Strava annulée", coros: "Connexion COROS annulée", "strava-scope": "Il faut autoriser l'accès aux activités Strava", "strava-config": "Strava n'est pas encore configuré sur ce site", session: "Session expirée, reconnecte-toi", invitation: "Code d'invitation manquant ou incorrect pour créer ton espace", "coros-login": "COROS n'a pas donné d'identifiant de compte : crée ton espace sans compte puis connecte COROS dans les réglages" }[params.get("erreur")] || "Erreur de connexion");
+  if (params.get("coach")) view = "coach";
   if (params.toString()) history.replaceState(null, "", "/");
   try {
     // Première ouverture depuis l'icône iPhone : on récupère l'espace créé dans Safari.
@@ -67,17 +71,17 @@ async function boot() {
 }
 
 // Cinq onglets ; le reste s'ouvre depuis « Moi » avec un bouton retour.
-const TABS = { today: "today", ravito: "ravito", dash: "dash", game: "game", me: "me", detail: "today" };
+const TABS = { today: "today", ravito: "ravito", dash: "dash", game: "game", me: "me", detail: "today", coach: "today" };
 function showTabs() {
   $("#tabs").hidden = false;
   for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => go(b.dataset.view);
   $("#refresh").onclick = () => { if (!demo) data = null; go(view); };
-  $("#back").onclick = () => go(view === "detail" ? "today" : "me");
+  $("#back").onclick = () => go(["detail", "coach"].includes(view) ? "today" : "me");
 }
 function go(v) {
   view = v;
-  const main = v in TABS && v !== "detail";
-  document.body.classList.toggle("map", v === "today");
+  const main = v in TABS && v !== "detail" && v !== "coach";
+  document.body.classList.toggle("map", v === "today"); document.body.classList.toggle("chat", v === "coach");
   document.body.classList.toggle("tabview", main);
   $("#refresh").hidden = !["detail", "goal"].includes(v);
   $("#back").hidden = main;
@@ -87,7 +91,7 @@ function go(v) {
   // Le contenu monte en cascade quand on change d'écran, pas à chaque mise à jour.
   app.classList.add("entre"); clearTimeout(go.t); go.t = setTimeout(() => app.classList.remove("entre"), 1200);
   window.scrollTo(0, 0);
-  ({ ravito: ravito.render, today: play.renderMap, game: play.renderTeam, me: play.renderMe, detail: renderDetail, dash: renderDash, goal: renderGoal, settings: renderSettings })[v]();
+  ({ ravito: ravito.render, today: play.renderMap, game: play.renderJeu, coach: coach.render, me: play.renderMe, detail: renderDetail, dash: renderDash, goal: renderGoal, settings: renderSettings })[v]();
 }
 async function loadPoint(force) {
   if (data && (!force || demo)) return data;
@@ -95,8 +99,10 @@ async function loadPoint(force) {
   for (const err of data.errors || []) toast(`${err.source === "strava" ? "Strava" : "COROS"} : ${err.message}`);
   return data;
 }
-const deps = { esc, api, toast, app, me: () => me, setMe: (m) => (me = m), data: () => data, load: () => loadPoint(), fresh: () => loadPoint(true), demo: () => demo, go, is: (v) => view === v, invite: () => shareInvite(), wins: play.wins };
-play.init(deps); ravito.init(deps);
+const deps = { esc, api, toast, app, me: () => me, setMe: (m) => (me = m), data: () => data, load: () => loadPoint(), fresh: () => loadPoint(true), demo: () => demo, go, is: (v) => view === v, wins: play.wins, overlay: play.overlay, shut: play.shut, coach: coach.bulle, repas: coach.repasNote };
+play.init(deps); ravito.init(deps); coach.init(deps);
+// Toucher une notification quand l'appli est déjà ouverte.
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "coach" && me?.onboarded && !document.querySelector("#play:not([hidden])")) go("coach"); });
 window.addEventListener("resize", () => play.resize());
 // L'appli reste ouverte la nuit : au réveil, on repart sur la nouvelle journée.
 document.addEventListener("visibilitychange", () => {
@@ -118,9 +124,9 @@ function renderAuth(inviteRequired, stravaAvailable) {
   const installed = isStandalone();
   const join = `
   <section class="card" id="join">
-    <h2>${installed ? "Ouvre ton espace" : invite ? "Ton pote t'a ouvert la porte" : "Rejoindre l'équipe"}</h2>
-    <p class="sub">${field ? "Il te faut le code de ton pote." : "Deux questions et c'est parti. Pas de mot de passe, pas d'e-mail."}</p>
-    <div ${field ? "" : "hidden"} id="inviteBox"><label for="invite">Code d'invitation</label><input id="invite" autocomplete="off" autocapitalize="characters" value="${esc(invite)}" placeholder="Celui que ton pote t'a envoyé"></div>
+    <h2>${installed ? "Ouvre ton espace" : invite ? "C'est ouvert" : "Ton espace"}</h2>
+    <p class="sub">${field ? "Il te faut le code d'invitation." : "Deux questions et c'est parti. Pas de mot de passe, pas d'e-mail."}</p>
+    <div ${field ? "" : "hidden"} id="inviteBox"><label for="invite">Code d'invitation</label><input id="invite" autocomplete="off" autocapitalize="characters" value="${esc(invite)}" placeholder="Le code du site"></div>
     <p><button class="primary big" id="signup" style="width:100%">Créer mon espace</button></p>
     <div class="or"><span>ou avec ton compte</span></div>
     <div class="oauth">
@@ -135,7 +141,7 @@ function renderAuth(inviteRequired, stravaAvailable) {
   <div class="poster" id="poster"></div>
   <section class="hero2">
     <h1>Chaque matin, une étape.</h1>
-    <p class="lead">Trois questions, ta montre, et tu sais si c'est le jour pour appuyer ou pour récupérer. Dans les deux cas, tu avances vers le sommet, avec tes potes.</p>
+    <p class="lead">Trois questions, ta montre, et tu sais si c'est le jour pour appuyer ou pour récupérer. Dans les deux cas, tu avances vers le sommet.</p>
     ${invite ? "" : `<div class="cta-row"><button class="primary big" id="tryDemo">Essayer la démo</button><a class="btn big" href="#join">Créer mon espace</a></div>
     <p class="muted small">Sans inscription, avec des données fictives.</p>`}
   </section>
@@ -177,7 +183,7 @@ function renderAuth(inviteRequired, stravaAvailable) {
 async function startDemo() {
   try { demo = await (await fetch("/demo.json")).json(); } catch { return toast("Démo indisponible"); }
   me = demo.me; data = demo.point;
-  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; if (st.validated) { st.count--; st.month.done = st.month.done.filter((x) => x !== st.month.day); } st.pick = null; st.validated = false; st.balai.lead = st.balai.before; Object.assign(data.game.descente, { best: 0, left: 3 }); const moi = demo.vestiaire.members.find((m) => m.me); moi.run = 0; };
+  demo.replay = () => { delete me.checkins[data.point.today]; const st = data.game.stage; if (st.validated) { st.count--; st.month.done = st.month.done.filter((x) => x !== st.month.day); } st.pick = null; st.validated = false; st.balai.lead = st.balai.before; Object.assign(data.game.descente, { best: 0, left: 5 }); };
   document.body.classList.remove("landing");
   document.body.classList.add("demo");
   const bar = document.createElement("div");
@@ -188,12 +194,23 @@ async function startDemo() {
   go("today");
 }
 // En démo, la journée se joue dans le navigateur : les trois issues du matin sont déjà calculées par le vrai moteur.
+// En démo, le coach suit les mêmes règles ; il pose sa question à l'heure qu'il est.
+function demoFil(body, today) {
+  const { min } = heureLocale(me.profile.tz), f = (demo.fil ||= structuredClone(FIL_VIDE)), moi = () => { const u = { profile: me.profile, checkins: me.checkins, game: { days: { [today]: { manual: { session: data.game.stage.validated }, pick: data.game.stage.pick, level: data.point.readiness.level } } } }, food = structuredClone(data.food); if (body?.ctx) food.days[today] = N.vue(food, { today, sexe: "m", ...body.ctx }).day; return etat(u, food, today); };
+  let items = null, fait = null;
+  if (!Object.keys(body).length && !f.msgs.length) { const slot = min < 660 ? "matin" : min < 930 ? "midi" : min < 1080 ? "gouter" : min < 1200 ? "sport" : "soir", e = moi(); const m = message(slot, e) || message("soir", e); if (m) ajoute(f, { de: "coach", ...m }); }
+  if (body?.choix) { const m = f.msgs.find((x) => x.id === body.msg), c = m.choix.find(([i]) => i === body.choix); m.choix = undefined; ajoute(f, { de: "moi", txt: c[1] }); const r = reponse(body.choix, moi(), m.slot, min); if (r) { ajoute(f, { de: "coach", slot: m.slot, txt: r.txt, choix: r.choix }); if (r.fait?.session && !data.game.stage.validated) { demoApi("/quest", { action: "session" }); fait = "session"; } } }
+  if (body?.repas) ajoute(f, { de: "coach", txt: apresRepas(moi()) });
+  if (body?.texte) { ajoute(f, { de: "moi", txt: body.texte }); items = analyse(body.texte); ajoute(f, { de: "coach", txt: items.length ? `J'ai compris : ${items.map((i) => `${i.n.toLowerCase()} (${i.g} g)`).join(", ")}. Vérifie les quantités et ajoute.` : "En démo je ne reconnais que les aliments. Essaie « poulet, riz et une pomme »." }); if (!items.length) items = null; }
+  return { msgs: f.msgs, regl: f.regl, creneaux: CRENEAUX, actif: 0, cle: "", ia: false, items, fait };
+}
 function demoApi(path, body) {
   const g = data?.game, today = data?.point.today;
-  if (path === "/vestiaire") return demo.vestiaire;
   if (path === "/me") return me;
   if (path === "/point") return data;
-  if (path === "/cheer") return { ok: true };
+  if (path === "/look") { me.profile.look = body.look; return me; }
+  if (path === "/coach/fil") return demoFil(body, today);
+  if (path === "/coach/regl") { if (body.regl) demo.fil.regl = body.regl; return { regl: demo.fil.regl, actif: 0 }; }
   if (path === "/food") { const f = structuredClone(data.food), err = N.agir(f, body.action, { today, sexe: "m", ...body.ctx }); if (err) throw new Error(err); return { food: f }; }
   if (path === "/food/photo") return demo.assiette;
   if (path === "/color") { me.profile.color = body.color; return me; }
@@ -209,13 +226,19 @@ function demoApi(path, body) {
   }
   if (path === "/quest" && body.action === "pick") return { ok: true };
   if (path === "/quest" && body.action === "descente") {
-    const r = g.descente, moi = demo.vestiaire.members.find((m) => m.me), avant = r.record; r.left--; r.best = moi.run = Math.max(r.best, body.s); r.record = Math.max(avant, body.s);
-    return { score: body.s, best: r.best, left: r.left, record: body.s > avant, precedent: avant };
+    const r = g.descente, avant = r.record, st = { ...body, balises: body.b, metres: body.m }; let n = 0; const noms = [];
+    r.left--; r.best = Math.max(r.best, body.s); r.record = Math.max(avant, body.s);
+    for (const c of r.contrats) { c.mieux = Math.min(c.but, Math.max(c.mieux, st[c.id] || 0)); if (!c.fait && c.mieux >= c.but) { c.fait = true; n += r.prime; noms.push(c.nom); } }
+    r.banque += body.b + n;
+    return { score: body.s, best: r.best, left: r.left, record: body.s > avant, precedent: avant, gain: body.b + n, banque: r.banque, contrats: noms, etat: r.contrats };
+  }
+  if (path === "/quest" && body.action === "atelier") {
+    const r = g.descente, a = r.atelier.find((x) => x.id === body.id); r.banque -= r.prix[a.n]; a.n++;
+    return { banque: r.banque, atelier: Object.fromEntries(r.atelier.map((x) => [x.id, x.n])) };
   }
   if (path === "/quest" && body.action === "session") {
-    const st = g.stage, mine = demo.vestiaire.members.find((m) => m.me);
-    st.count++; st.validated = true; st.balai.lead = Math.min(5, st.balai.before + 1); g.gear.forEach((x) => (x.on = st.count >= x.at)); st.month.done.push(st.month.day); mine.stages++; demo.vestiaire.group.done++;
-    demo.vestiaire.members.sort((a, b) => b.stages - a.stages);
+    const st = g.stage;
+    st.count++; st.validated = true; st.balai.lead = Math.min(5, st.balai.before + 1); g.gear.forEach((x) => (x.on = st.count >= x.at)); st.month.done.push(st.month.day);
     const id = { 5: "etape-5", 10: "etape-10", 25: "etape-25", 50: "etape-50", 100: "etape-100" }[st.count];
     const b = g.badges.find((x) => x.id === id);
     if (b && !b.earned) { b.earned = today; g.newly = [b]; }
@@ -228,7 +251,7 @@ function demoApi(path, body) {
 // Inscription : deux questions puis la montre. Le reste (FC max, poids visé…) se complète dans le profil.
 let wiz = null;
 function renderWizard(step = 1) {
-  wiz = wiz || { name: me.strava?.firstname || "", sports: [], goal: { type: "" }, vestiaire: true };
+  wiz = wiz || { name: me.strava?.firstname || "", sports: [], goal: { type: "" }, vestiaire: false };
   $("#tabs").hidden = true;
   const dots = [1, 2, 3].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("");
   const nav = (next = "Suivant") => `<div class="split wiz-nav">${step > 1 ? `<button id="back">Retour</button>` : ""}<button class="primary" id="nextStep">${next}</button></div>`;
@@ -251,7 +274,6 @@ function renderWizard(step = 1) {
       <div class="tiles">${Object.entries(GOALS).map(([k, v]) => `<button type="button" class="tile ${wiz.goal.type === k ? "on" : ""}" data-k="${k}">${v}</button>`).join("")}</div>
       <div class="grid2" style="margin-top:12px"><div><label for="goalName">Son nom (facultatif)</label><input id="goalName" value="${esc(wiz.goal.name || "")}" placeholder="Ex. Ironman de Nice"></div>
       <div><label for="goalDate">La date (facultatif)</label><input id="goalDate" type="date" value="${esc(wiz.goal.date || "")}"></div></div>
-      <label class="row" style="margin-top:16px;flex-wrap:nowrap"><input type="checkbox" id="vest" style="width:auto;flex:none" ${wiz.vestiaire ? "checked" : ""}> Rejoindre la cordée (tes potes voient ton prénom, ta couleur, tes étapes validées et ta série, jamais tes séances)</label>
       ${nav("C'est parti")}</div>`;
     for (const t of document.querySelectorAll(".tile")) t.onclick = () => { document.querySelectorAll(".tile").forEach((x) => x.classList.remove("on")); t.classList.add("on"); };
     $("#back").onclick = () => renderWizard(1);
@@ -259,7 +281,6 @@ function renderWizard(step = 1) {
       const t = document.querySelector(".tile.on");
       if (!t) return toast("Choisis un objectif");
       wiz.goal = { ...wiz.goal, type: t.dataset.k, name: $("#goalName").value, date: $("#goalDate").value };
-      wiz.vestiaire = $("#vest").checked;
       try {
         me = await api("/profile", { method: "POST", body: { profile: { ...wiz, tz: Intl.DateTimeFormat().resolvedOptions().timeZone } } });
       } catch (e) { return toast(e.message); }
@@ -300,15 +321,6 @@ function finishOnboarding() {
   showTabs(); go("today"); offerInstall();
 }
 
-// Lien d'invitation : ton pote arrive avec le code déjà rempli.
-async function shareInvite() {
-  if (demo) return toast("En démo, pas d'invitation : crée ton espace pour de vrai !");
-  const url = location.origin + (me.inviteCode ? `/?i=${encodeURIComponent(me.inviteCode)}` : "/");
-  const text = "Rejoins-moi sur Le Finisher : chaque matin ta forme, ta séance, et un sommet à atteindre ensemble. Touche le lien, tout est déjà rempli.";
-  if (navigator.share) { try { await navigator.share({ title: "Le Finisher", text, url }); } catch { /* partage annulé */ } return; }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Invitation copiée, colle-la à ton pote"); } catch { prompt("Copie ce lien :", url); }
-}
-
 // Écran ouvert depuis un autre sans changer d'onglet (profil, téléphone, administration).
 function subview() { view = "settings"; document.body.classList.remove("map", "tabview"); $("#refresh").hidden = true; $("#back").hidden = false; window.scrollTo(0, 0); }
 function renderProfile(first) {
@@ -341,7 +353,6 @@ function renderProfile(first) {
       <div><label for="hrMax">FC max (bpm)</label><input id="hrMax" type="number" inputmode="numeric" value="${esc(p.hrMax || "")}" placeholder="Ex. 185"></div>
       <div><label for="hrRest">FC de repos (bpm)</label><input id="hrRest" type="number" inputmode="numeric" value="${esc(p.hrRest || "")}" placeholder="Ex. 55"></div>
     </div>
-    <label class="row" style="margin-top:14px"><input type="checkbox" id="vest" style="width:auto" ${p.vestiaire ? "checked" : ""}> Faire partie de la cordée (tes potes voient ton prénom, ta couleur, tes étapes validées et ta série, jamais tes séances)</label>
     ${me.aiAvailable ? `<label class="row" style="margin-top:14px"><input type="checkbox" id="ai" style="width:auto" ${p.aiEnabled ? "checked" : ""}> Activer le coach IA (il ne lit que tes données COROS et tes saisies, jamais Strava)</label>` : ""}
   </div>
   <button class="primary" id="save" style="width:100%">${first ? "Continuer" : "Enregistrer"}</button>`;
@@ -353,7 +364,7 @@ function renderProfile(first) {
     const profile = {
       name: $("#name").value.trim(), sex: $("#sex").value, sports,
       hrMax: $("#hrMax").value, hrRest: $("#hrRest").value, hoursPerWeek: $("#hours").value,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, aiEnabled: $("#ai")?.checked || false, vestiaire: $("#vest").checked,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, aiEnabled: $("#ai")?.checked || false, vestiaire: false,
       goal: { type: $("#goalType").value, name: $("#goalName").value, date: $("#goalDate").value, targetWeight: $("#tw").value, weightDate: $("#twd").value },
     };
     try {
@@ -686,12 +697,10 @@ async function renderSettings() {
     <div class="row"><a class="btn" href="/api/export">Exporter (JSON)</a><button id="logout">Me déconnecter</button><button class="danger" id="del">Supprimer mon compte</button></div>
     <p class="muted">Les activités Strava ne sont jamais stockées : elles sont lues à chaque ouverture. On garde seulement ton profil, tes saisies et des jetons de connexion chiffrés.</p></div>
   <div class="card"><h2>Installer l'appli</h2><p class="muted">${isStandalone() ? "C'est fait, tu utilises déjà l'appli installée." : "Ajoute Le Finisher sur ton écran d'accueil, comme une vraie appli."}</p>${isStandalone() ? "" : `<button id="installNow" class="primary">Installer</button>`}</div>
-  <div class="card"><h2>Inviter un pote</h2><p class="muted">Il reçoit un lien avec le code déjà rempli.</p><button id="inviteBtn">Envoyer une invitation</button></div>
   ${me.isAdmin || me.adminClaimable ? `<div class="card"><h2>Administration</h2><p class="muted">${me.isAdmin ? "Tu gères les réglages du site : Strava, code d'invitation." : "Personne n'administre encore le site. Si c'est ton appli, prends la main pour régler Strava et le code d'invitation."}</p><button id="adminBtn">${me.isAdmin ? "Ouvrir" : "Devenir administrateur"}</button></div>` : ""}`;
   $("#editProfile").onclick = () => renderProfile(false);
   $("#phoneCfg").onclick = () => renderPhone();
   $("#installNow")?.addEventListener("click", installSheet);
-  $("#inviteBtn").onclick = shareInvite;
   $("#toAdmin")?.addEventListener("click", () => renderAdmin());
   $("#adminBtn")?.addEventListener("click", async () => {
     if (!me.isAdmin) { try { await api("/admin/claim", { method: "POST" }); me = await api("/me"); } catch (e) { return toast(e.message); } }

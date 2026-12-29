@@ -1,6 +1,6 @@
 // Onglet Ravito : le bidon du jour, la photo d'assiette, le coach, le mur et l'ascension.
 import * as N from "/nutrition.js";
-import { ALIMENTS, portion, idees } from "/aliments.js";
+import { ALIMENTS, portion, idees, tout } from "/aliments.js";
 import { overlay, shut, hold, burst, count, calm, wait } from "/game.js";
 const $ = (s, r = document) => r.querySelector(s);
 const all = (s, f) => document.querySelectorAll(s).forEach(f);
@@ -9,7 +9,7 @@ const jourLong = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR"
 let D, V, tour = 0, avant = null; // avant : ce qui était affiché, pour animer la différence
 export const init = (deps) => { D = deps; };
 const F = () => D.data().food, e = (s) => D.esc(s);
-function ctx() { const d = D.data(), p = d.point; return { today: p.today, sexe: D.me().profile.sex, poids: p.weight.points.at(-1)?.avg7 || null, hier: d.burn?.hier || 0, ajd: d.burn?.ajd || 0, phase: p.phase.key, rouge: p.readiness.level === "rouge", fiable: p.weight.points.filter((x) => x.date > N.plus(p.today, -7)).length >= 3 }; }
+export function ctx() { const d = D.data(), p = d.point; return { today: p.today, sexe: D.me().profile.sex, poids: p.weight.points.at(-1)?.avg7 || null, hier: d.burn?.hier || 0, ajd: d.burn?.ajd || 0, phase: p.phase.key, rouge: p.readiness.level === "rouge", fiable: p.weight.points.filter((x) => x.date > N.plus(p.today, -7)).length >= 3 }; }
 async function agir(action) { const r = await D.api("/food", { method: "POST", body: { action, ctx: ctx() } }); D.data().food = r.food; return r.food; }
 const essai = async (action, apres = dessine) => { try { await agir(action); apres(); return true; } catch (x) { D.toast(x.message); return false; } };
 const moment = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 11 ? "matin" : h < 15 ? "midi" : h < 18 ? "gouter" : "soir"; };
@@ -96,7 +96,7 @@ function dessine() {
     <div id="pourquoi" hidden><p class="sub">Ta montre annonce ${nf(p.hier)} kcal hier, j'en compte 85 % car elle voit souvent large. ${e(p.why.join(" "))}</p><button id="effort">Ajouter un effort sans montre</button></div>
     ${s.clos ? `<button id="rouvrir" class="large">Rouvrir ma journée</button>` : `<label class="cta photo" for="cam"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>Photographier mon assiette</label><input type="file" id="cam" accept="image/*" class="cache"><button id="main" class="large">Ajouter à la main</button>`}
     <section class="anns">${anneau("a1", b.kcal / p.kcal, "Carburant", `${nf(b.kcal)} / ${nf(p.kcal)}`, b.carburant)}${anneau("a2", b.prot / p.prot, "Protéines", `${nf(b.prot)} / ${p.prot} g`, b.protOk)}${anneau("a3", b.leg / 5, "Légumes", `${nf(b.leg, 1)} / 5 parts`, b.vert)}</section>
-    <section class="parole"><h2>Le coach</h2><p>${e(coach(v))}</p></section>
+    <section class="parole"><h2>Le coach</h2><p>${e(coach(v))}</p><button id="parler">Lui répondre</button></section>
     ${prop.length ? `<div class="titre"><h3>Idées pour ${{ matin: "le petit-déj", midi: "le déjeuner", gouter: "la collation", soir: "le dîner" }[slot]}</h3><button class="link" id="autres">D'autres idées</button></div><div class="idees">${prop.map((i, n) => { const t = N.somme(i.items); return `<button data-i="${n}"><b>${e(i.n)}</b><span>${nf(t.kcal)} kcal, ${t.pts} pts</span><small>${nf(t.prot)} g de protéines</small></button>`; }).join("")}</div>` : ""}
     <h2>Aujourd'hui</h2>${s.meals.length ? Object.entries(N.REPAS).map(([q, [nom]]) => { const M = s.meals.filter((m) => m.slot === q); if (!M.length) return ""; const t = N.somme(M.flatMap((m) => m.items)); return `<div class="repas"><div class="titre"><h3>${nom}</h3><span>${nf(t.kcal)} kcal, ${t.pts} pts</span></div>${M.map((m) => `<div class="ent"><p>${m.items.map(lig).join("<br>")}</p>${s.clos ? "" : `<button data-del="${e(m.id)}" aria-label="Supprimer ${e(m.items[0].n)}">×</button>`}</div>`).join("")}</div>`; }).join("") : `<p class="sub">Rien de noté. La première photo lance ta journée.</p>`}
     <div class="compte"><div><b>Eau</b><span>${s.eau} verre${s.eau > 1 ? "s" : ""} de 25 cl</span></div><button data-c="eau" data-n="-1" aria-label="Un verre de moins">−</button><button data-c="eau" data-n="1" aria-label="Un verre de plus">+</button></div>
@@ -120,7 +120,7 @@ function anime(n) {
 function brancher(prop, slot) {
   const on = (s, f) => { const x = $(s); if (x) x.onclick = f; };
   on("#calc", (ev) => { const p = $("#pourquoi"); p.hidden = !p.hidden; ev.currentTarget.setAttribute("aria-expanded", !p.hidden); });
-  on("#effort", effort); on("#main", () => chercher()); on("#plan", reglage); on("#autres", () => { tour++; dessine(); }); on("#rouvrir", () => essai({ type: "rouvrir" }));
+  on("#parler", () => D.go("coach")); on("#effort", effort); on("#main", () => chercher()); on("#plan", reglage); on("#autres", () => { tour++; dessine(); }); on("#rouvrir", () => essai({ type: "rouvrir" }));
   const cam = $("#cam"); if (cam) cam.onchange = () => cam.files[0] && photo(cam.files[0]);
   all(".idees [data-i]", (b) => (b.onclick = () => verifier(prop[b.dataset.i].items, { titre: prop[b.dataset.i].n, slot })));
   all("[data-del]", (b) => (b.onclick = () => { b.disabled = true; essai({ type: "retire", id: b.dataset.del }); }));
@@ -140,7 +140,7 @@ async function reduire(file) {
   let img; try { img = await createImageBitmap(file); } catch { img = await new Promise((ok, ko) => { const r = new FileReader(); r.onerror = ko; r.onload = () => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = r.result; }; r.readAsDataURL(file); }); }
   const k = Math.min(1, 1100 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.82);
 }
-async function photo(file, deja, note = "") {
+export async function photo(file, deja, note = "") {
   let url = deja; try { url ||= await reduire(file); } catch { return D.toast("Photo illisible, essaie avec une autre"); }
   overlay(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1 id="pt" aria-live="polite">Je regarde ton assiette</h1></div><div class="scan"><img src="${url}" alt="Ta photo"><i class="trait"></i><i class="coins"></i></div><p class="corps muted">La photo est envoyée à Claude, l'IA d'Anthropic, le temps du calcul. Le Finisher ne la garde pas.</p>`);
   let vivant = true; $("#x").onclick = () => { vivant = false; shut(); };
@@ -155,7 +155,7 @@ async function photo(file, deja, note = "") {
   }
 }
 // Vérification avant d'enregistrer : on corrige les grammes, on enlève ce qui n'y est pas.
-function verifier(items, { titre, src = "main", url, confiance, doute, note = "", slot = prochain(V.day) }) {
+export function verifier(items, { titre, src = "main", url, confiance, doute, note = "", slot = prochain(V?.day || F().days[ctx().today] || { meals: [] }) }) {
   let L = items.map((a) => ({ a, g: a.g }));
   overlay(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div>${url ? `<div class="scan petit fini"><img src="${url}" alt="Ta photo"></div>` : ""}<h1>${e(titre)}</h1>${doute || confiance === "basse" ? `<p>${e(doute || "La photo est difficile à lire, vérifie les quantités.")}</p>` : ""}</div>
     <div class="corps"><div class="total"><b id="tk">0</b><span>kcal</span><b id="tp">0</b><span>points</span><b id="tr">0</b><span>g de prot.</span></div><div id="li"></div><button class="link" id="plusA">Ajouter un aliment oublié</button>
@@ -169,15 +169,18 @@ function verifier(items, { titre, src = "main", url, confiance, doute, note = ""
   liste(); tot(); $("#x").onclick = shut; all("#sl button", (b) => (b.onclick = () => { slot = b.dataset.s; all("#sl button", (o) => o.setAttribute("aria-pressed", o === b)); }));
   $("#plusA").onclick = () => chercher((a) => verifier([...cur().filter((x) => x.g), a], { titre, src, url, confiance, doute, note, slot }));
   if (url) $("#pre").onsubmit = (ev) => { ev.preventDefault(); photo(null, url, $("#nt").value.trim()); };
-  $("#ok").onclick = async (ev) => { const b = ev.target; b.disabled = true; const premier = !V.day.meals.length; try { await agir({ type: "repas", id: Date.now().toString(36), slot, src, items: cur().filter((a) => a.g) }); } catch (x) { D.toast(x.message); b.disabled = false; return; } shut(); scrollTo(0, 0); navigator.vibrate?.(20); dessine(); $(".bidon").classList.add("gorgee"); if (premier) D.fresh().then(() => D.is("ravito") && D.wins()).catch(() => {}); };
+  $("#ok").onclick = async (ev) => { const b = ev.target; b.disabled = true; const premier = !(V?.day || F().days[ctx().today])?.meals?.length; try { await agir({ type: "repas", id: Date.now().toString(36), slot, src, items: cur().filter((a) => a.g) }); } catch (x) { D.toast(x.message); b.disabled = false; return; } shut(); navigator.vibrate?.(20); if (!D.is("ravito")) return D.repas(); scrollTo(0, 0); dessine(); $(".bidon").classList.add("gorgee"); if (premier) D.fresh().then(() => D.is("ravito") && D.wins()).catch(() => {}); };
 }
 // ---------- Ajout à la main ----------
 const plat = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-function chercher(retour) {
+// Les noms simples d'abord, puis la table complète, du plus court au plus long.
+const debuts = (n) => " " + n.replace(/[^a-z0-9%]+/g, " ");
+const trouve = (base, m) => base.map((a) => { const n = (a.p ||= debuts(plat(a.n).replace(/œ/g, "oe"))), k = m.map((x) => x.replace(/œ/g, "oe")); return k.every((x) => n.includes(" " + x)) ? [(a.court ? 0 : 60) + (n.startsWith(" " + k[0]) ? 0 : 25) + n.length * 0.4, a] : null; }).filter(Boolean).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+export function chercher(retour) {
   overlay(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>Ajouter</h1></div><div class="corps"><input id="q" type="search" placeholder="Poulet, pâtes, pomme…" aria-label="Chercher un aliment" autocomplete="off"><div id="res" class="res0"></div>
     <details><summary>Pas dans la liste ? Entre les calories</summary><label for="ln">Nom</label><input id="ln" maxlength="60"><div class="grid2 deux"><div><label for="lk">Calories</label><input id="lk" type="number" inputmode="numeric"></div><div><label for="lp">Protéines (g)</label><input id="lp" type="number" inputmode="decimal"></div></div><button class="large" id="lok">Ajouter</button></details></div>`);
-  const pris = (a) => (retour ? retour(a) : verifier([a], { titre: a.n })), rec = F().recents || []; $("#x").onclick = shut;
-  const voir = () => { const m = plat($("#q").value.trim()).split(/\s+/).filter(Boolean), L = m.length ? ALIMENTS.filter((a) => m.every((x) => plat(a.n).includes(x))).sort((a, b) => plat(b.n).startsWith(m[0]) - plat(a.n).startsWith(m[0])).slice(0, 14).map((a) => portion(a)) : rec; $("#res").innerHTML = (m.length ? "" : `<p class="muted">${rec.length ? "Tes derniers aliments" : "Tape les premières lettres."}</p>`) + (L.length || !m.length ? L.map((a, i) => `<button data-r="${i}"><span>${e(a.n)}<small>${a.g ? a.g + " g, " : ""}${nf(a.kcal)} kcal</small></span><b>${N.points(a)}</b></button>`).join("") : `<p class="muted">Rien à ce nom. Essaie un mot plus simple, ou entre les calories.</p>`); all("[data-r]", (b) => (b.onclick = () => pris(L[b.dataset.r]))); };
+  const pris = (a) => (retour ? retour(a) : verifier([a], { titre: a.n })), rec = F().recents || []; let base = ALIMENTS; $("#x").onclick = shut; tout().then((b) => { base = b; if ($("#q")?.value) voir(); }).catch(() => {});
+  const voir = () => { const m = plat($("#q").value.trim()).split(/\s+/).filter(Boolean), L = m.length ? trouve(base, m).slice(0, 25).map((a) => portion(a)) : rec; $("#res").innerHTML = (m.length ? "" : `<p class="muted">${rec.length ? "Tes derniers aliments" : "Tape les premières lettres."}</p>`) + (L.length || !m.length ? L.map((a, i) => `<button data-r="${i}"><span>${e(a.n)}<small>${a.g ? a.g + " g, " : ""}${nf(a.kcal)} kcal</small></span><b>${N.points(a)}</b></button>`).join("") : `<p class="muted">Rien à ce nom. Essaie un mot plus simple, ou entre les calories.</p>`); all("[data-r]", (b) => (b.onclick = () => pris(L[b.dataset.r]))); };
   $("#q").oninput = voir; voir(); if (!calm) setTimeout(() => $("#q")?.focus(), 50);
   $("#lok").onclick = () => { const k = Number($("#lk").value); if (!(k > 0)) return D.toast("Indique les calories"); pris(N.aliment({ n: $("#ln").value || "Aliment", g: 100, kcal: k, prot: $("#lp").value })); };
 }

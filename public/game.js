@@ -1,6 +1,6 @@
-// Le jeu : parcours, départ du matin, cordée, forme et écussons.
+// Le jeu : parcours, départ du matin, descente, atelier, forme et écussons.
 // app.js fournit les données (deps) ; ici on ne fait que dessiner et enregistrer les choix.
-import { figure, enSvg, serreFile, eclaire, moment } from "/coureur.js";
+import { figure, enSvg, serreFile, eclaire, moment, PAR_DEFAUT, PEAUX, CHEVEUX, COIFFES } from "/coureur.js";
 import { jouer } from "/course.js";
 const $ = (s, r = document) => r.querySelector(s);
 const all = (s, f) => document.querySelectorAll(s).forEach(f);
@@ -48,7 +48,7 @@ const peaks = (s, b, a) => (x) => {
   const r = (n) => { const v = Math.sin(n * 91.7 + s) * 4375.5; return v - Math.floor(v); };
   return b - a * (r(i) + (r(i + 1) - r(i)) * t) - Math.abs(Math.sin(x * 0.09)) * 5;
 };
-const FEU = "#ff6a3d";
+const FEU = "#ff6a3d", nf = (n) => Number(n).toLocaleString("fr-FR");
 function sky(p, id, nuit) {
   const astres = nuit ? Array.from({ length: 60 }, (_, i) => `<circle class="${i % 4 ? "" : "scint"}" style="animation-delay:-${i % 7}s" cx="${(Math.abs(Math.sin(i * 12.99) * 43758.5) % 1 * 460).toFixed(0)}" cy="${(Math.abs(Math.sin(i * 78.2) * 24634.6) % 1 * H * 0.45).toFixed(0)}" r="${i % 5 ? 0.9 : 1.6}" fill="#fff" opacity="${0.4 + (i % 3) * 0.25}"/>`).join("") : "";
   return `<svg width="100%" height="100%" viewBox="0 0 460 ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${p[0]}"/><stop offset=".45" stop-color="${p[1]}"/><stop offset=".7" stop-color="${p[2]}"/></linearGradient></defs><rect width="460" height="${H}" fill="url(#${id})"/>${astres}<circle cx="330" cy="${H * 0.3}" r="${nuit ? 26 : 46}" fill="${p[3]}"/><g class="nuages" fill="#fff" opacity="${nuit ? 0.08 : 0.35}"><path d="M0 ${H * 0.33}h150q10 5 0 10H0zM230 ${H * 0.27}h190q12 5 0 9H230zM60 ${H * 0.22}h120q9 4 0 8H60z"/></g></svg>`;
@@ -66,7 +66,7 @@ export function poster(el) {
   W = 2156;
   let line = "";
   for (let x = 20; x <= 470; x += 6) line += `${line ? "L" : "M"}${x} ${Y(x + 380).toFixed(1)}`;
-  el.innerHTML = `${sky(p, "ps")}${weather(S.weather[2])}<svg class="over" width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, peaks(3, H * 0.55, H * 0.24))}" fill="${p[4]}"/><path d="${ridge(w, peaks(8, H * 0.64, H * 0.2))}" fill="${p[5]}"/><path d="${ridge(w, (x) => Y(x + 380), 6)}" fill="${p[7]}"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/><g transform="translate(200 ${Y(580) - 3}) scale(1.4)">${figure(0.9, "court", FEU, S.snow ? "#1d1429" : "#fff")}</g></svg>`;
+  el.innerHTML = `${sky(p, "ps")}${weather(S.weather[2])}<svg class="over" width="${w}" height="${H}" aria-hidden="true"><path d="${ridge(w, peaks(3, H * 0.55, H * 0.24))}" fill="${p[4]}"/><path d="${ridge(w, peaks(8, H * 0.64, H * 0.2))}" fill="${p[5]}"/><path d="${ridge(w, (x) => Y(x + 380), 6)}" fill="${p[7]}"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/><g transform="translate(200 ${Y(580) - 3}) scale(1.35)">${figure(5.6, "court", { ...PAR_DEFAUT, veste: FEU, froid: S.snow })}</g></svg>`;
 }
 
 // ---------- Parcours ----------
@@ -109,12 +109,12 @@ function world(pos) {
   parallax();
 }
 let ink = "#fff";
-const place = (x, t = 0.7, mode = "pose") => { const m = $("#man"); if (!m) return; m.setAttribute("transform", `translate(${x} ${Y(x) - 9}) scale(1.3)`); m.lastElementChild.innerHTML = figure(t, mode, color(), ink, sac()); };
-const placeBalai = (x, t = 0.4, mode = "pose") => { const m = $("#balai"); if (m) { m.setAttribute("transform", `translate(${x} ${Y(x) - 9}) scale(1.3)`); m.innerHTML = enSvg(serreFile(t, mode)); } };
+const place = (x, t = 0.7, mode = "pose") => { const m = $("#man"); if (!m) return; m.setAttribute("transform", `translate(${x} ${Y(x) - 9}) scale(1.5)`); m.lastElementChild.innerHTML = figure(t, mode, look({ contour: ink === "#fff" ? "rgba(255,255,255,.5)" : "" })); };
+const placeBalai = (x, t = 0.4, mode = "pose") => { const m = $("#balai"); if (m) { m.setAttribute("transform", `translate(${x} ${Y(x) - 9}) scale(1.5)`); m.innerHTML = enSvg(serreFile(t, mode)); } };
 // Fait courir une silhouette d'un point à l'autre du sentier ; la caméra suit si on le demande.
 const cours = (pose, x0, x1, ms, suit) => new Promise((ok) => {
   const t0 = performance.now();
-  const step = (t) => { if (!$("#man")) return ok(); const k = calm ? 1 : Math.min(1, Math.max(0, (t - t0) / ms)), z = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2, x = x0 + (x1 - x0) * z; pose(x, k < 1 ? x / 15 : 0.7, k < 1 ? "court" : "pose"); if (suit) look(x); k < 1 ? requestAnimationFrame(step) : ok(); };
+  const step = (t) => { if (!$("#man")) return ok(); const k = calm ? 1 : Math.min(1, Math.max(0, (t - t0) / ms)), z = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2, x = x0 + (x1 - x0) * z; pose(x, k < 1 ? x / 15 : 0.7, k < 1 ? "court" : "pose"); if (suit) vise(x); k < 1 ? requestAnimationFrame(step) : ok(); };
   requestAnimationFrame(step);
 });
 // Première ouverture du jour : la caméra redescend du sommet jusqu'à toi, puis le serre-file avance.
@@ -124,15 +124,15 @@ async function survol(pos) {
   if (calm || memo.lis("survol") === cle) return; memo.mets("survol", cle);
   box.classList.add("vol"); const coupe = () => (stop = true); box.addEventListener("pointerdown", coupe, { once: true });
   const depuis = X(Math.max(0, pos - st.balai.lead - 1)), ici = X(Math.max(0, pos - st.balai.lead)); placeBalai(depuis);
-  await new Promise((ok) => { const step = (n) => { if (!t.isConnected) return ok(); const k = stop ? 1 : Math.min(1, Math.max(0, (n - t0 - 350) / 2100)), z = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2; look(a + (b - a) * z); k < 1 ? requestAnimationFrame(step) : ok(); }; look(a); requestAnimationFrame(step); });
+  await new Promise((ok) => { const step = (n) => { if (!t.isConnected) return ok(); const k = stop ? 1 : Math.min(1, Math.max(0, (n - t0 - 350) / 2100)), z = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2; vise(a + (b - a) * z); k < 1 ? requestAnimationFrame(step) : ok(); }; vise(a); requestAnimationFrame(step); });
   box.classList.remove("vol"); if ($("#balai") && depuis !== ici) cours(placeBalai, depuis, ici, 1300);
 }
 const parallax = () => { const x = $("#track").scrollLeft; $("#l1").style.transform = `translateX(${-x * 0.18}px)`; $("#l2").style.transform = `translateX(${-x * 0.38}px)`; };
-const look = (x) => { const t = $("#track"); t.scrollLeft = x - t.clientWidth * 0.42; };
+const vise = (x) => { const t = $("#track"); t.scrollLeft = x - t.clientWidth * 0.42; };
 
 export async function renderMap() {
   D.app.innerHTML = `<section id="map" aria-label="Ton parcours"><div class="sky" id="sky"></div><div class="lay" id="l1"></div><div class="lay" id="l2"></div><div id="track" tabindex="0" aria-label="Profil du mois, à faire défiler"></div><div id="wx"></div>
-    <div class="hud"><div><b id="stage"></b><span id="where"></span></div><div><b id="kept"></b><span id="keptL"></span></div></div><div class="dock" id="dock"><h2>Un instant</h2><p>Je récupère ta nuit et tes séances.</p></div></section>`;
+    <div class="hud"><div><b id="stage"></b><span id="where"></span></div><div><b id="kept"></b><span id="keptL"></span></div></div><button id="voirCoach" class="coachbtn" aria-label="Parler au coach"></button><div class="dock" id="dock"><h2>Un instant</h2><p>Je récupère ta nuit et tes séances.</p></div></section>`;
   H = $("#map").clientHeight; $("#map").className = moment(); $("#sky").innerHTML = sky(eclaire(season(localIso()).sky, moment()), "gs", moment() === "nuit");
   let d;
   try { d = await D.load(); } catch (e) {
@@ -140,12 +140,12 @@ export async function renderMap() {
     return;
   }
   if (!$("#map")) return; // on a changé d'onglet entre-temps
-  $("#track").onscroll = parallax;
+  $("#track").onscroll = parallax; D.coach?.($("#voirCoach"));
   shown = where(d.game.stage);
-  world(shown); look(X(shown)); dock(); await survol(shown);
+  world(shown); vise(X(shown)); dock(); await survol(shown);
   if ($("#map")) wins();
 }
-export const resize = () => { if ($("#map") && D.data() && shown != null) { world(shown); look(X(shown)); } };
+export const resize = () => { if ($("#map") && D.data() && shown != null) { world(shown); vise(X(shown)); } };
 
 const sessions = (p) => [...p.proposals, ...(p.readiness.level === "rouge" ? [{ category: "rest", variant: "rouge", title: "Repos : vraie coupure", duration: 0, detail: "Une nuit longue et un vrai repas. Rien d'autre." }] : [])];
 const mins = (n) => (!n ? "Journée" : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${String(n % 60).padStart(2, "0")}` : ""}`);
@@ -156,7 +156,7 @@ function dock() {
   if (st.validated) {
     const next = st.badgesAt.find((n) => n > st.count);
     const run = d.game.descente;
-    el.innerHTML = `<h2>Étape ${st.month.day} validée</h2><p>${run.left ? (run.best ? `Descente du jour : ${nf(run.best)} points, encore ${plural(run.left, "essai")}.` : "La descente du jour est ouverte. Trois essais, le serre-file aux trousses.") : `Descente du jour : ${nf(run.best)} points.`} ${next ? `Prochain écusson dans ${next - st.count} étape${next - st.count > 1 ? "s" : ""}.` : ""}</p>${run.left ? `<button class="cta" id="courir">${run.best ? "Repartir" : "Courir la descente"}</button>` : ""}<div class="links">${more}${D.demo() ? `<button class="link" id="replay">Rejouer la journée</button>` : ""}</div>`;
+    el.innerHTML = `<h2>Étape ${st.month.day} validée</h2><p>${run.left ? (run.best ? `Descente du jour : ${nf(run.best)} points, encore ${plural(run.left, "essai")}.` : "La descente du jour est ouverte. Le serre-file est aux trousses.") : `Descente du jour : ${nf(run.best)} points.`} ${next ? `Prochain écusson dans ${next - st.count} étape${next - st.count > 1 ? "s" : ""}.` : ""}</p>${run.left ? `<button class="cta" id="courir">${run.best ? "Repartir" : "Courir la descente"}</button>` : ""}<div class="links">${more}${D.demo() ? `<button class="link" id="replay">Rejouer la journée</button>` : ""}</div>`;
     $("#courir")?.addEventListener("click", descente);
     $("#replay")?.addEventListener("click", () => { D.demo().replay(); renderMap(); });
   } else if (!asked) {
@@ -289,7 +289,7 @@ async function validate(b) {
   const d = await next;
   if (!$("#map")) return;
   if (!d) return renderMap();
-  shown = where(d.game.stage); world(shown); look(X(shown));
+  shown = where(d.game.stage); world(shown); vise(X(shown));
   await tampon(d.game.stage, avant);
   if (!$("#map")) return;
   $("#dock").hidden = false; dock(); await nouvelEquipement(d.game); wins();
@@ -305,45 +305,45 @@ async function tampon(st, avant) {
 async function nouvelEquipement(g) {
   const x = g.gear.find((e) => e.at === g.stage.count); if (!x) return;
   screen(`<div class="win equip"><div class="tenue" id="tenue"></div><small>Nouvel équipement</small><h1>${D.esc(x.name)}</h1><p>Dans la descente : ${D.esc(x.desc.charAt(0).toLowerCase() + x.desc.slice(1))}.</p></div><div class="foot"><button class="cta light" id="ok">Enfiler</button></div>`, "#5b2f52");
-  anime($("#tenue"), sac()); burst($("#play .win"));
+  anime($("#tenue"), "court"); burst($("#play .win"));
   await new Promise((r) => { $("#ok").onclick = () => { close(); r(); }; });
 }
-// Le coureur en mouvement, avec l'équipement gagné.
-function anime(el, gear) {
-  el.innerHTML = `<svg viewBox="-40 -62 80 72" aria-hidden="true"><path class="piste" d="M-60 3H60" stroke="rgba(255,255,255,.45)" stroke-width="2.5" stroke-dasharray="14 9"/><g></g></svg>`; const g = el.querySelector("g");
-  const step = (t) => { if (!g.isConnected) return; g.innerHTML = figure(calm ? 0.9 : t / 95, "court", color(), "#fff", gear); if (!calm) requestAnimationFrame(step); }; step(0);
+// Le coureur en mouvement, tel que tu l'as habillé.
+export const look = (plus = {}) => ({ ...PAR_DEFAUT, ...(D.me().profile?.look || {}), veste: color(), equip: sac(), froid: !!season(D.data()?.point.today || localIso()).snow, ...plus });
+export function anime(el, mode, plus) {
+  el.innerHTML = `<svg viewBox="-46 -72 92 82" aria-hidden="true"><ellipse cx="0" cy="1" rx="17" ry="2.4" fill="#000" opacity=".22"/><g></g></svg>`; const g = el.querySelector("g"), L = look(plus);
+  let vu = -99; const pas = mode === "pose" ? 90 : 30; // 30 images par seconde suffisent, et la batterie dit merci
+  const step = (t) => { if (!g.isConnected) return; if (t - vu < pas && !calm) return requestAnimationFrame(step); vu = t; g.innerHTML = figure(calm ? 0.9 : t / 105, mode, L); if (!calm) requestAnimationFrame(step); }; step(0);
 }
 
 // ---------- La descente ----------
-const nf = (n) => Number(n).toLocaleString("fr-FR");
 function descente() {
   const d = D.data(), r = d.game.descente, a = r.avance.reduce((n, x) => n + x[1], 0), eq = d.game.gear.filter((x) => x.on);
-  screen(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>La descente</h1><p>Le tracé du jour est le même pour ${D.me().profile?.vestiaire ? "toute la cordée" : "tout le monde"}. Touche pour sauter, reste appuyé pour aller plus loin.</p></div>
-    <div class="tenue" id="tenue"></div><div class="corps"><h3>Ton avance au départ : ${Math.min(5, a)}</h3><ul class="avance">${r.avance.map(([t, n]) => `<li><span>${D.esc(t)}</span><b>+${n}</b></li>`).join("")}</ul>${eq.length ? `<h3>Ton équipement</h3><ul class="avance">${eq.map((x) => `<li><span>${D.esc(x.name)}</span><em>${D.esc(x.desc)}</em></li>`).join("")}</ul>` : ""}</div>
-    <div class="foot"><button class="cta" id="va">Partir${r.left < 3 ? `, ${r.left > 1 ? `encore ${r.left} essais` : "dernier essai"}` : ""}</button>${r.record ? `<p class="muted">Ton record : ${nf(r.record)} points</p>` : ""}</div>`, "#2a1b3a");
-  anime($("#tenue"), sac()); $("#va").onclick = enPiste;
+  screen(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>La descente</h1></div><div class="tenue" id="tenue"></div><div class="gestes"><div><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fl" d="M24 34V12M15 21l9-9 9 9"/><circle cx="24" cy="40" r="4"/></svg><b>Touche</b><span>Sauter, plus haut si tu restes appuyé</span></div><div><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fl bas" d="M24 12v22M15 25l9 9 9-9"/><circle cx="24" cy="7" r="4"/></svg><b>Glisse vers le bas</b><span>Passer sous les branches</span></div></div><div class="corps"><h3>Ton avance au départ : ${Math.min(5, a)}</h3><ul class="avance">${r.avance.map(([t, n]) => `<li><span>${D.esc(t)}</span><b>+${n}</b></li>`).join("")}</ul>${eq.length ? `<h3>Ton équipement</h3><ul class="avance">${eq.map((x) => `<li><span>${D.esc(x.name)}</span><em>${D.esc(x.desc)}</em></li>`).join("")}</ul>` : ""}</div>
+    <div class="foot"><button class="cta" id="va">Partir${r.left < 5 ? `, ${r.left > 1 ? `encore ${r.left} essais` : "dernier essai"}` : ""}</button>${r.record ? `<p class="muted">Ton record : ${nf(r.record)} points</p>` : ""}</div>`, "#2a1b3a");
+  anime($("#tenue"), "court"); $("#va").onclick = enPiste;
 }
 async function enPiste() {
   const d = D.data(), r = d.game.descente, iso = d.point.today, S = season(iso), t = memo.lis("trace");
   screen(`<div class="piste-jeu" id="jeu"></div><button class="quitte" id="x" aria-label="Quitter la descente">×</button>`);
-  const p = jouer($("#jeu"), { date: iso, avance: r.avance.reduce((n, x) => n + x[1], 0), gear: sac(), couleur: color(), saison: S, meteo: S.weather[Number(iso.slice(8)) % 3], calme: calm, fantome: t?.date === iso ? t.pts : null });
-  $("#x").onclick = () => { p.stop(); close(); };
+  const p = jouer($("#jeu"), { date: iso, avance: r.avance.reduce((n, x) => n + x[1], 0), gear: sac(), atelier: Object.fromEntries((r.atelier || []).map((a) => [a.id, a.n])), look: look(), saison: S, meteo: S.weather[Number(iso.slice(8)) % 3], calme: calm, fantome: t?.date === iso ? t.pts : null });
+  $("#x").onclick = () => { p.stop(); close(); if (D.is("game")) renderJeu(); };
   const f = await p.fin; let o = null, err = "";
-  const envoie = async () => { try { o = await D.api("/quest", { method: "POST", body: { action: "descente", m: f.m, b: f.b, s: f.s } }); err = ""; } catch (e) { err = e.message; } };
-  const range = () => { if (!o) return; if (f.s >= o.best) memo.mets("trace", { date: iso, s: f.s, pts: f.trace }); Object.assign(d.game.descente, { best: o.best, left: o.left, record: Math.max(r.record, o.best) }); };
+  const envoie = async () => { try { o = await D.api("/quest", { method: "POST", body: { action: "descente", m: f.m, b: f.b, s: f.s, ...f.st } }); err = ""; } catch (e) { err = e.message; } };
+  const range = () => { if (!o) return; if (f.s >= o.best) memo.mets("trace", { date: iso, s: f.s, pts: f.trace }); Object.assign(d.game.descente, { best: o.best, left: o.left, record: Math.max(r.record, o.best), banque: o.banque, contrats: o.etat }); const auj = r.semaine?.at(-1); if (auj) auj.s = o.best; };
   const suite = async () => { await envoie(); range(); arrivee(f, o, err, suite); };
   const jeu = $("#jeu"); await envoie(); range(); if (jeu?.isConnected) arrivee(f, o, err, suite);
 }
 function arrivee(f, o, err, envoie) {
   const rec = o?.record && o.precedent > 0, manque = o && !o.record ? o.precedent - o.score : 0;
   screen(`<div class="fin arr"><h1>${err ? "Score pas encore enregistré" : rec ? "Nouveau record" : "Rattrapé"}</h1><b class="gros" id="somme">0</b><span>points</span>
-    <div class="deux"><div><b>${nf(f.m)}</b><span>mètres</span></div><div><b>${f.b}</b><span>bonus pris</span></div></div>
-    <p>${err ? D.esc(err) : rec ? `${nf(o.score - o.precedent)} points de mieux que l'ancien.` : manque > 0 ? `À ${nf(manque)} points de ton record.` : "Ton premier score est posé."}</p>${o && D.me().profile?.vestiaire ? `<p class="muted">Ton meilleur score du jour s'affiche dans la cordée.</p>` : ""}</div>
+    <div class="deux"><div><b>${nf(f.m)}</b><span>mètres</span></div><div><b>+${o ? nf(o.gain) : f.b}</b><span>balises</span></div></div>${o?.contrats?.length ? `<div class="payes">${o.contrats.map((c, i) => `<p style="--i:${i}">${D.esc(c)}<b>Contrat rempli</b></p>`).join("")}</div>` : ""}
+    <p>${err ? D.esc(err) : rec ? `${nf(o.score - o.precedent)} points de mieux que l'ancien.` : manque > 0 ? `À ${nf(manque)} points de ton record.` : "Ton premier score est posé."}</p></div>
     <div class="foot">${err ? `<button class="cta light" id="re">Réessayer l'envoi</button>` : o.left ? `<button class="cta light" id="encore">Repartir, ${o.left > 1 ? `encore ${o.left} essais` : "dernier essai"}</button>` : ""}<button class="large" id="ok">${o?.left === 0 ? "Terminer" : "Arrêter là"}</button></div>`, rec ? "#17694a" : "#5b2f52");
-  count($("#somme"), 0, f.s, nf); if (rec) setTimeout(() => burst($("#somme")), 600);
+  count($("#somme"), 0, f.s, nf); if (rec || o?.contrats?.length) setTimeout(() => burst($("#somme")), 600);
   $("#encore")?.addEventListener("click", enPiste);
   $("#re")?.addEventListener("click", async (e) => { e.target.disabled = true; await envoie(); });
-  $("#ok").onclick = async () => { close(); try { await D.fresh(); } catch { return; } if ($("#dock")) dock(); wins(); };
+  $("#ok").onclick = async () => { close(); try { await D.fresh(); } catch { return; } if ($("#dock")) dock(); else if (D.is("game")) renderJeu(); wins(); };
 }
 
 // ---------- Écussons ----------
@@ -385,39 +385,41 @@ export function wins() {
   one(0);
 }
 
-// ---------- Cordée ----------
+// ---------- Jeu ----------
 const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
-export async function renderTeam() {
-  D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Je regarde où en est tout le monde.</p>`;
-  let v;
-  try { v = await D.api("/vestiaire"); } catch (e) { D.app.innerHTML = `<h1>La cordée</h1><p class="sub">${D.esc(e.message)}</p>`; return; }
+const ICO = { aimant: "M9 7v12a11 11 0 0 0 22 0V7M17 7v12a3 3 0 0 0 6 0V7M9 7h8M23 7h8M9 13h8M23 13h8", detente: "M20 33V9M10 18L20 8l10 10M10 34h20", turbo: "M22 5L11 22h8l-2 13 12-18h-8z", casque: "M7 25a13 13 0 0 1 26 0zM5 30h30" };
+export async function renderJeu() {
+  D.app.innerHTML = `<h1>Le jeu</h1><p class="sub">Un instant…</p>`;
+  let d; try { d = await D.load(); } catch (e) { D.app.innerHTML = `<h1>Le jeu</h1><p class="sub">${D.esc(e.message)}</p>`; return; }
   if (!D.is("game")) return;
-  if (!v.enabled) {
-    D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Grimpe avec tes potes : un objectif commun par semaine, et un coup de pouce quand l'un d'eux traîne.</p>
-      <p class="sub">Ils verront ton prénom, ta couleur, tes étapes validées, ta série et ton score à la descente. Jamais tes séances, ta nuit ou ta forme.</p><button class="cta" id="joinTeam">Rejoindre la cordée</button>`;
-    $("#joinTeam").onclick = async () => { try { D.setMe(await D.api("/profile", { method: "POST", body: { profile: { ...D.me().profile, vestiaire: true } } })); renderTeam(); } catch (e) { D.toast(e.message); } };
-    return;
-  }
-  const M = v.members, mine = M.find((m) => m.me), tone = (m) => m.color || "#ffe2b8";
-  const top = Math.max(5, ...M.map((m) => m.stages)), py = (x) => 150 - x * 0.2 - Math.sin(x * 0.045) * 15 - Math.sin(x * 0.12) * 5;
-  const crest = Array.from({ length: 68 }, (_, i) => `L${i * 6} ${py(i * 6).toFixed(1)}`).join("");
-  const seen = {};
-  const flags = M.slice(0, 8).map((m) => {
-    const x = 34 + (m.stages / top) * 330, k = (seen[m.stages] = (seen[m.stages] ?? -1) + 1), y = py(x) - 26 - k * 27, name = m.me ? "Toi" : m.name.slice(0, 7), w = 16 + name.length * 8;
-    return `<g class="plante" style="animation-delay:${0.15 + M.indexOf(m) * 0.12}s"><path d="M${x} ${py(x)}V${y}" stroke="#fff" stroke-width="2"/><rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="24" rx="2" fill="${m.me ? color() : tone(m)}"/><text x="${x}" y="${y - 4}" text-anchor="middle" ${FONT} font-size="18" fill="#1d1429">${D.esc(name)}</text></g>`;
-  }).reverse().join("");
-  const pistards = M.filter((m) => m.run).sort((a, b) => b.run - a.run);
-  D.app.innerHTML = `<h1>La cordée</h1><p class="sub">Chaque étape validée fait monter tout le groupe.</p>
-    <div class="prof"><svg viewBox="0 0 400 190" role="img" aria-label="Position de chacun cette semaine"><path d="M0 190V120L60 70l40 36 70-66 60 62 60-46 110 70v64z" fill="#d9786a"/><path d="M0 190${crest}V190z" fill="#5b2f52"/>${flags}</svg></div>
-    <div class="goal"><p>${M.length < 2 ? "Invite un pote pour lancer votre objectif commun de la semaine." : v.group.done >= v.group.goal ? "Objectif commun de la semaine réussi !" : `Objectif commun : ${v.group.goal} étapes d'ici dimanche soir`}</p>${M.length < 2 ? "" : `<b>${v.group.done}/${v.group.goal}</b>`}</div>
-    ${mine?.pushedBy?.length ? `<p class="note">${D.esc(mine.pushedBy.join(", "))} ${mine.pushedBy.length > 1 ? "te poussent" : "te pousse"} aujourd'hui.</p>` : ""}
-    ${M.map((m, i) => `<div class="mate"><div class="bib" style="background:${m.me ? color() : tone(m)}">${i + 1}</div><div><b>${D.esc(m.me ? "Toi" : m.name)}</b><p>${plural(m.stages, "étape")} cette semaine${m.streak > 1 ? `, ${m.streak} jours de suite` : ""}</p></div>${m.me ? "" : `<button class="push" data-id="${D.esc(m.id)}" ${m.pushed ? "disabled" : ""}>${m.pushed ? "Envoyé" : "Pousser"}</button>`}</div>`).join("")}
-    <h2>Descente du jour</h2>${pistards.length ? `<ol class="duel">${pistards.map((m, i) => `<li style="--w:${Math.max(12, (m.run / pistards[0].run) * 100)}%;--c:${m.me ? color() : tone(m)};--i:${i}"><i></i><b>${D.esc(m.me ? "Toi" : m.name)}</b><span>${nf(m.run)}</span></li>`).join("")}</ol>` : `<p class="sub">Personne n'a encore posé de score sur le tracé du jour.</p>`}${D.data()?.game.stage.validated ? (D.data().game.descente.left ? `<button class="large" id="defier">${mine?.run ? "Repartir en piste" : "Poser mon score"}</button>` : "") : `<p class="muted">Valide ton étape pour ouvrir la descente.</p>`}
-    <button class="cta" id="inviteBtn" style="margin-top:20px">Inviter un pote</button>`;
-  $("#defier")?.addEventListener("click", descente);
-  $("#inviteBtn").onclick = D.invite;
-  all(".push", (b) => (b.onclick = async () => { b.disabled = true; try { await D.api("/cheer", { method: "POST", body: { id: b.dataset.id } }); b.textContent = "Envoyé"; navigator.vibrate?.(20); } catch (e) { b.disabled = false; D.toast(e.message); } }));
-  if (v.unlocked && D.data()) { D.data().game.newly = [{ id: "cordee", name: "Encordés", desc: "Objectif commun de la semaine réussi" }]; const b = D.data().game.badges.find((x) => x.id === "cordee"); if (b) b.earned = D.data().point.today; wins(); }
+  const g = d.game, r = g.descente, ouvert = g.stage.validated, haut = Math.max(1, ...r.semaine.map((x) => x.s)), suiv = g.gear.find((x) => !x.on);
+  D.app.innerHTML = `<div class="titre"><h1>Le jeu</h1><span class="banque" id="banque">${balise}<b>${nf(r.banque)}</b></span></div>
+    <section class="heros"><div class="heros-ciel" id="hc"></div><div class="tenue" id="tenue"></div><button class="retouche" id="relook">Changer de look</button></section>
+    <button class="cta" id="courir" ${ouvert && r.left ? "" : "disabled"}>${!ouvert ? "Valide ton étape pour courir" : r.left ? `Courir, ${r.left > 1 ? `encore ${r.left} essais` : "dernier essai"}` : "Plus d'essai aujourd'hui"}</button>
+    <div class="scores"><div><b>${nf(r.best)}</b><span>aujourd'hui</span></div><div><b>${nf(r.record)}</b><span>record</span></div></div>
+    <h2>Contrats du jour</h2><p class="sub">Chacun en une seule descente. ${r.prime} balises à la clé.</p>${r.contrats.map((c, i) => `<div class="contrat ${c.fait ? "fait" : ""}" style="--k:${c.fait ? 1 : c.mieux / c.but};--i:${i}"><b>${D.esc(c.nom)}</b><span>${c.fait ? "Payé" : `${nf(c.mieux)} / ${nf(c.but)}`}</span></div>`).join("")}
+    <h2>L'atelier</h2><p class="sub">Les balises ramassées paient tes améliorations.</p><div class="atelier">${r.atelier.map((a) => { const p = r.prix[a.n]; return `<button data-a="${a.id}" ${p == null || r.banque < p ? "disabled" : ""}><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${ICO[a.id]}"/></svg><b>${D.esc(a.nom)}</b><small>${D.esc(a.desc)}</small><span class="crans">${r.prix.map((_, i) => `<i class="${i < a.n ? "on" : ""}"></i>`).join("")}</span><em>${p == null ? "Au maximum" : `${balise}${p}`}</em></button>`; }).join("")}</div>
+    <h2>Tes sept derniers jours</h2><div class="sept">${r.semaine.map((x, i) => `<div style="--h:${Math.round((x.s / haut) * 100)};--i:${i}"><span>${x.s ? nf(x.s) : ""}</span><i class="${x.date === d.point.today ? "auj" : ""}"></i><b>${"DLMMJVS"[new Date(x.date + "T12:00:00").getDay()]}</b></div>`).join("")}</div>
+    <h2>Ton équipement</h2><ul class="avance">${g.gear.map((e) => `<li class="${e.on ? "" : "off"}"><span>${D.esc(e.name)}</span><em>${e.on ? D.esc(e.desc) : e === suiv ? `Dans ${plural(e.at - g.stage.count, "étape")}` : `${e.at} étapes`}</em></li>`).join("")}</ul>`;
+  const S = season(d.point.today), p = eclaire(S.sky, moment()); H = 230; $("#hc").innerHTML = `${sky(p, "hs", moment() === "nuit")}<svg class="over defile" width="1520" height="230" aria-hidden="true"><path d="${ridge(1520, (x) => 158 - 34 * Math.sin((x / 760) * 6.2832) - 16 * Math.sin((x / 760) * 18.85), 10)}" fill="${p[4]}"/></svg><svg class="over defile vite" width="1520" height="230" aria-hidden="true"><path d="${ridge(1520, (x) => 184 - 16 * Math.sin((x / 760) * 12.566) - 8 * Math.sin((x / 760) * 31.4), 10)}" fill="${p[6]}"/></svg>`;
+  anime($("#tenue"), "court");
+  $("#courir").onclick = descente; $("#relook").onclick = relook;
+  all("[data-a]", (b) => (b.onclick = async () => {
+    b.disabled = true; let o; try { o = await D.api("/quest", { method: "POST", body: { action: "atelier", id: b.dataset.a } }); } catch (e) { b.disabled = false; return D.toast(e.message); }
+    const de = r.banque; r.banque = o.banque; r.atelier.forEach((a) => (a.n = o.atelier[a.id] || 0)); navigator.vibrate?.(30); burst(b); b.classList.add("monte"); count($("#banque b"), de, o.banque, nf); await wait(900); if (D.is("game")) { const y = scrollY; await renderJeu(); scrollTo(0, y); }
+  }));
+}
+const balise = `<svg class="bal" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l8 9-8 9-8-9z"/></svg>`;
+function relook() {
+  const l = { ...PAR_DEFAUT, ...(D.me().profile?.look || {}) }, ligne = (nom, k, L) => `<h3>${nom}</h3><div class="nuancier" data-k="${k}">${L}</div>`;
+  screen(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>Ton look</h1></div><div class="tenue grande" id="tenue"></div>
+    <div class="corps">${ligne("Coiffure", "coiffe", Object.entries(COIFFES).map(([v, n]) => `<button data-v="${v}">${n}</button>`).join(""))}${ligne("Cheveux", "cheveux", CHEVEUX.map((c, i) => `<button class="rond" data-v="${i}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join(""))}${ligne("Peau", "peau", PEAUX.map((c, i) => `<button class="rond" data-v="${i}" style="background:${c}" aria-label="Teinte ${i + 1}"></button>`).join(""))}${ligne("Barbe", "barbe", `<button data-v="">Non</button><button data-v="1">Oui</button>`)}${ligne("Veste", "veste", Object.entries(BIBS).map(([c, n]) => `<button class="rond" data-v="${c}" style="background:${c}" aria-label="${n}"></button>`).join(""))}</div>
+    <div class="foot"><button class="cta" id="ok">C'est moi</button></div>`, "#2a1b3a");
+  let v = color(); const vue = () => { D.me().profile.look = l; anime($("#tenue"), "court", { veste: v }); all(".nuancier", (n) => { const val = n.dataset.k === "veste" ? v : n.dataset.k === "barbe" ? (l.barbe ? "1" : "") : String(l[n.dataset.k]); n.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === val)); }); };
+  const avant = D.me().profile.look; vue();
+  all(".nuancier button", (b) => (b.onclick = () => { const k = b.parentNode.dataset.k, x = b.dataset.v; if (k === "veste") v = x; else l[k] = k === "coiffe" ? x : k === "barbe" ? !!x : Number(x); navigator.vibrate?.(8); vue(); }));
+  $("#x").onclick = () => { D.me().profile.look = avant; close(); };
+  $("#ok").onclick = async () => { try { if (v !== color()) D.setMe(await D.api("/color", { method: "POST", body: { color: v } })); D.setMe(await D.api("/look", { method: "POST", body: { look: l } })); } catch (e) { return D.toast(e.message); } close(); if (D.is("game")) renderJeu(); else if (D.is("me")) renderMe(); };
 }
 
 // ---------- Moi ----------
@@ -434,17 +436,12 @@ export async function renderMe() {
   D.app.innerHTML = `<h1>Ta forme</h1>
     <button class="form" id="toDetail" aria-label="Voir le détail de ma forme"><b id="fn">${r.score ?? "–"}</b><span>${r.score == null ? "Donne le départ depuis le parcours pour avoir ta note." : `sur 100 ce matin.${prev ? `<br>${r.score > prev.score ? "En hausse" : r.score < prev.score ? "En baisse" : "Stable"} depuis la dernière fois.` : ""}<br><u>Voir le détail</u>`}</span></button>
     ${v.length > 1 ? `<svg class="curve devoile" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Ta forme sur ${v.length} matins"><path d="${line}L${x(v.length - 1)} ${h}L${x(0)} ${h}z" fill="#5b2f52"/><path d="${line}" fill="none" stroke="#ff6a3d" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p class="muted">${v.length} derniers matins.</p>` : `<p class="muted">Ta courbe se dessine à partir du deuxième matin.</p>`}
-    <h2>Ton équipement</h2><div class="tenue" id="tenue"></div><ul class="avance">${g.gear.map((e) => `<li class="${e.on ? "" : "off"}"><span>${D.esc(e.name)}</span><em>${e.on ? D.esc(e.desc) : `Dans ${plural(e.at - g.stage.count, "étape")}`}</em></li>`).join("")}</ul>${g.descente.record ? `<p class="muted">Record à la descente : ${nf(g.descente.record)} points.</p>` : ""}
+    <section class="toi"><div class="tenue" id="tenue"></div><button id="relook">Changer de look</button></section>
     <h2>Écussons, ${earned} sur ${badges.length}</h2><div class="patches">${badges.map((b, i) => `<div style="--i:${i % 9}" class="${b.earned ? "gagne" : "off"}" ${i > 8 ? "hidden" : ""}>${patch(b.id, !!b.earned)}<b>${D.esc(b.name)}</b><span>${b.earned ? new Date(b.earned + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : D.esc(b.desc)}</span></div>`).join("")}</div><button id="allB" style="width:100%">Voir tous les écussons</button>
-    <h2>Couleur de dossard</h2><div class="bibs">${Object.entries(BIBS).map(([c, n]) => `<button data-c="${c}" class="${color() === c ? "on" : ""}" style="background:${c}" aria-label="${n}" aria-pressed="${color() === c}">${g.stage.count}</button>`).join("")}</div>
     <h2>Niveau ${g.level.index}, ${D.esc(g.level.name)}</h2><div class="xpbar"><i style="width:${g.level.progress}%"></i></div><p class="muted">${g.level.next ? `Encore ${g.level.toNext.toLocaleString("fr-FR")} points pour passer ${D.esc(g.level.next)}.` : "Dernier niveau atteint."}</p>
     <div class="menu">${[["goal", "Mon objectif"], ["settings", "Montre et réglages"]].map(([k, l]) => `<button data-go="${k}">${l}</button>`).join("")}</div>`;
-  if (r.score != null) count($("#fn"), 0, r.score); anime($("#tenue"), sac());
+  if (r.score != null) count($("#fn"), 0, r.score); anime($("#tenue"), "pose"); $("#relook").onclick = relook;
   $("#toDetail").onclick = () => D.go(r.score == null ? "today" : "detail");
   $("#allB").onclick = (e) => { all(".patches [hidden]", (n) => (n.hidden = false)); e.target.remove(); };
   all("[data-go]", (b) => (b.onclick = () => D.go(b.dataset.go)));
-  all("[data-c]", (b) => (b.onclick = async () => {
-    try { D.setMe(await D.api("/color", { method: "POST", body: { color: b.dataset.c } })); } catch (e) { return D.toast(e.message); }
-    all("[data-c]", (o) => { o.classList.toggle("on", o === b); o.setAttribute("aria-pressed", o === b); });
-  }));
 }
