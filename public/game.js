@@ -305,7 +305,7 @@ async function tampon(st, avant) {
 async function nouvelEquipement(g) {
   const x = g.gear.find((e) => e.at === g.stage.count); if (!x) return;
   screen(`<div class="win equip"><div class="tenue" id="tenue"></div><small>Nouvel équipement</small><h1>${D.esc(x.name)}</h1><p>Dans la descente : ${D.esc(x.desc.charAt(0).toLowerCase() + x.desc.slice(1))}.</p></div><div class="foot"><button class="cta light" id="ok">Enfiler</button></div>`, "#5b2f52");
-  anime($("#tenue"), "court"); burst($("#play .win"));
+  anime($("#tenue", play), "court"); burst($("#play .win"));
   await new Promise((r) => { $("#ok").onclick = () => { close(); r(); }; });
 }
 // Le coureur en mouvement, tel que tu l'as habillé.
@@ -321,7 +321,7 @@ function descente() {
   const d = D.data(), r = d.game.descente, a = r.avance.reduce((n, x) => n + x[1], 0), eq = d.game.gear.filter((x) => x.on);
   screen(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>La descente</h1></div><div class="tenue" id="tenue"></div><div class="gestes"><div><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fl" d="M24 34V12M15 21l9-9 9 9"/><circle cx="24" cy="40" r="4"/></svg><b>Touche</b><span>Sauter, plus haut si tu restes appuyé</span></div><div><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fl bas" d="M24 12v22M15 25l9 9 9-9"/><circle cx="24" cy="7" r="4"/></svg><b>Glisse vers le bas</b><span>Passer sous les branches</span></div></div><div class="corps"><h3>Ton avance au départ : ${Math.min(5, a)}</h3><ul class="avance">${r.avance.map(([t, n]) => `<li><span>${D.esc(t)}</span><b>+${n}</b></li>`).join("")}</ul>${eq.length ? `<h3>Ton équipement</h3><ul class="avance">${eq.map((x) => `<li><span>${D.esc(x.name)}</span><em>${D.esc(x.desc)}</em></li>`).join("")}</ul>` : ""}</div>
     <div class="foot"><button class="cta" id="va">Partir${r.left < 5 ? `, ${r.left > 1 ? `encore ${r.left} essais` : "dernier essai"}` : ""}</button>${r.record ? `<p class="muted">Ton record : ${nf(r.record)} points</p>` : ""}</div>`, "#2a1b3a");
-  anime($("#tenue"), "court"); $("#va").onclick = enPiste;
+  anime($("#tenue", play), "court"); $("#va").onclick = enPiste;
 }
 async function enPiste() {
   const d = D.data(), r = d.game.descente, iso = d.point.today, S = season(iso), t = memo.lis("trace");
@@ -415,7 +415,7 @@ function relook() {
   screen(`<div class="head"><div class="prog"><button id="x" aria-label="Fermer">×</button></div><h1>Ton look</h1></div><div class="tenue grande" id="tenue"></div>
     <div class="corps">${ligne("Coiffure", "coiffe", Object.entries(COIFFES).map(([v, n]) => `<button data-v="${v}">${n}</button>`).join(""))}${ligne("Cheveux", "cheveux", CHEVEUX.map((c, i) => `<button class="rond" data-v="${i}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join(""))}${ligne("Peau", "peau", PEAUX.map((c, i) => `<button class="rond" data-v="${i}" style="background:${c}" aria-label="Teinte ${i + 1}"></button>`).join(""))}${ligne("Barbe", "barbe", `<button data-v="">Non</button><button data-v="1">Oui</button>`)}${ligne("Veste", "veste", Object.entries(BIBS).map(([c, n]) => `<button class="rond" data-v="${c}" style="background:${c}" aria-label="${n}"></button>`).join(""))}</div>
     <div class="foot"><button class="cta" id="ok">C'est moi</button></div>`, "#2a1b3a");
-  let v = color(); const vue = () => { D.me().profile.look = l; anime($("#tenue"), "court", { veste: v }); all(".nuancier", (n) => { const val = n.dataset.k === "veste" ? v : n.dataset.k === "barbe" ? (l.barbe ? "1" : "") : String(l[n.dataset.k]); n.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === val)); }); };
+  let v = color(); const vue = () => { D.me().profile.look = l; anime($("#tenue", play), "court", { veste: v }); all(".nuancier", (n) => { const val = n.dataset.k === "veste" ? v : n.dataset.k === "barbe" ? (l.barbe ? "1" : "") : String(l[n.dataset.k]); n.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === val)); }); };
   const avant = D.me().profile.look; vue();
   all(".nuancier button", (b) => (b.onclick = () => { const k = b.parentNode.dataset.k, x = b.dataset.v; if (k === "veste") v = x; else l[k] = k === "coiffe" ? x : k === "barbe" ? !!x : Number(x); navigator.vibrate?.(8); vue(); }));
   $("#x").onclick = () => { D.me().profile.look = avant; close(); };
